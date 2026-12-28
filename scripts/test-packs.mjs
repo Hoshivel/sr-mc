@@ -366,6 +366,128 @@ function main() {
         checks += 1;
       }
     }
+
+    // 7b. Targeted gameplay & safety regression checks.
+    const getFn = (name) => entries.get(`data/sr_mc/function/${name}.mcfunction`).toString("utf8");
+
+    // (a) Open-world wildfire spread timer must be >= 85 and tick_marker must guard with ..84 + !sr_spread_done.
+    const spawnOpen = getFn("runes/flame/spawn_fire_open");
+    const openTimerMatch = /scoreboard players set @s sr_timer (\d+)/.exec(spawnOpen);
+    assert.ok(openTimerMatch && Number(openTimerMatch[1]) >= 85, `spawn_fire_open sr_timer must be >= 85 in ${target.filename}`);
+    const tickMarker = getFn("world/tick_marker");
+    assert.ok(
+      tickMarker.includes("tag=!sr_spread_done,scores={sr_timer=..84}"),
+      `tick_marker must guard spread_ring with tag=!sr_spread_done and sr_timer=..84 in ${target.filename}`,
+    );
+
+    // (b) Continuous fire burn must not pin sr_burn at 40 -> 39 every tick.
+    assert.ok(
+      !tickMarker.includes("scoreboard players set @s sr_burn 40"),
+      `tick_marker must not unconditionally reset sr_burn to 40 in ${target.filename}`,
+    );
+    const fireTouch = getFn("world/fire_touch");
+    assert.ok(
+      fireTouch.includes("unless score @s sr_burn matches 21.. run scoreboard players set @s sr_burn 40"),
+      `fire_touch must refresh sr_burn only when below 21 in ${target.filename}`,
+    );
+
+    // (c) 100% of flammable_terrain.json blocks must be tagged on ignite/spread and restored on expire/extinguish.
+    const flammableTag = JSON.parse(entries.get("data/sr_mc/tags/block/flammable_terrain.json").toString("utf8"));
+    const spawnSafe = getFn("runes/flame/spawn_fire_safe");
+    const spreadChild = getFn("runes/flame/spread_child");
+    const restoreFire = getFn("world/restore_fire_block");
+    const expireFire = getFn("world/expire_fire");
+    const steamFromFire = getFn("reactions/steam_from_fire");
+    assert.ok(expireFire.includes("function sr_mc:world/restore_fire_block"), `expire_fire must call restore_fire_block in ${target.filename}`);
+    assert.ok(steamFromFire.includes("function sr_mc:world/restore_fire_block"), `steam_from_fire must call restore_fire_block before kill in ${target.filename}`);
+    for (const blockId of flammableTag.values) {
+      const shortName = blockId.replace(/^minecraft:/, "");
+      const tagName = `sr_was_${shortName}`;
+      assert.ok(
+        spawnSafe.includes(`if block ~ ~ ~ ${blockId} `) && spawnSafe.includes(`add ${tagName}`),
+        `spawn_fire_safe missing tag ${tagName} for ${blockId} in ${target.filename}`,
+      );
+      assert.ok(
+        spreadChild.includes(`if block ~ ~ ~ ${blockId} `) && spreadChild.includes(`add ${tagName}`),
+        `spread_child missing tag ${tagName} for ${blockId} in ${target.filename}`,
+      );
+      assert.ok(
+        restoreFire.includes(`tag=${tagName}] run setblock ~ ~ ~ ${blockId}`),
+        `restore_fire_block missing restore for ${blockId} in ${target.filename}`,
+      );
+    }
+
+    // (d) Exclude non-living entities from tick burn/status and marker aura selectors.
+    const tickFn = getFn("tick");
+    for (const excluded of [
+      "type=!minecraft:item",
+      "type=!minecraft:experience_orb",
+      "type=!minecraft:arrow",
+      "type=!minecraft:spectral_arrow",
+    ]) {
+      for (const line of tickFn.split(/\r?\n/)) {
+        if (line.includes("status/tick_burn") || line.includes("status/tick_frost") || line.includes("status/tick_vine")) {
+          assert.ok(line.includes(excluded), `Missing ${excluded} in tick selector: ${line}`);
+        }
+      }
+      for (const line of tickMarker.split(/\r?\n/)) {
+        if (line.includes("world/fire_touch") || line.includes("world/vine_touch") || (line.includes("sr_steam_tile") && line.includes("slowness"))) {
+          assert.ok(line.includes(excluded), `Missing ${excluded} in tick_marker selector: ${line}`);
+        }
+      }
+    }
+
+    // (e) Non-overlapping y_rotation angle sectors in wall/impact.mcfunction.
+    const wallImpact = getFn("runes/wall/impact");
+    const angleRanges = [...wallImpact.matchAll(/y_rotation=(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)/g)].map(
+      (m) => [Number(m[1]), Number(m[2])],
+    );
+    assert.equal(angleRanges.length, 5, `Expected 5 wall angle sectors in ${target.filename}`);
+    for (let a = 0; a < angleRanges.length; a++) {
+      for (let b = a + 1; b < angleRanges.length; b++) {
+        const [a0, a1] = angleRanges[a];
+        const [b0, b1] = angleRanges[b];
+        const overlap = Math.max(a0, b0) <= Math.min(a1, b1);
+        assert.equal(
+          overlap,
+          false,
+          `Overlapping wall y_rotation ranges [${a0}, ${a1}] and [${b0}, ${b1}] in ${target.filename}`,
+        );
+      }
+    }
+
+    // (f) Arena overwrite guard, sky clearance check, and return anchor safety.
+    const tryStart = getFn("arena/try_start");
+    assert.ok(tryStart.includes("sr_mc:arena/busy"), `try_start must guard active arena with arena/busy in ${target.filename}`);
+    assert.ok(tryStart.includes("sr_mc:arena/check_sky"), `try_start must check sky clearance in ${target.filename}`);
+    const leaveFn = getFn("arena/leave");
+    assert.ok(
+      leaveFn.includes("unless entity @e[type=minecraft:marker,tag=sr_return_pos] run return run function sr_mc:arena/return_missing"),
+      `arena/leave must refuse teardown if sr_return_pos is missing in ${target.filename}`,
+    );
+
+    // (g) Safe-mode persistence wired across frost, wall, vine, and steam.
+    for (const [fnName, marker] of [
+      ["runes/frost/freeze_blue", "tag=!sr_safe_mode"],
+      ["runes/frost/freeze_packed", "tag=!sr_safe_mode"],
+      ["runes/wall/place_in_air", "tag=!sr_safe_mode"],
+      ["runes/wall/place_in_water", "tag=!sr_safe_mode"],
+      ["runes/vine/spawn_tile", "tag=!sr_safe_mode"],
+      ["reactions/steam_from_water", "tag=!sr_safe_mode"],
+    ]) {
+      const fnText = getFn(fnName);
+      assert.ok(
+        fnText.includes("tag=sr_safe_mode") || fnText.includes(marker),
+        `${fnName} must check sr_safe_mode in ${target.filename}`,
+      );
+    }
+
+    // (h) Reload welcome banner guard.
+    assert.ok(
+      loadText.includes("tag=sr_welcomed") && loadText.includes("tag=!sr_welcomed"),
+      `load.mcfunction must guard welcome banner with sr_welcomed in ${target.filename}`,
+    );
+    checks += 8 + flammableTag.values.length * 3 + 5;
   }
 
   // 8. Public repository boundary scan across all source files.

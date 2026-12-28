@@ -50,6 +50,29 @@ export const RUNES = [
   },
 ];
 
+// Single source of truth shared by flammable_terrain.json, fire tile tagging, and block restoration.
+export const FLAMMABLE_BLOCKS = [
+  { id: "minecraft:short_grass", tag: "sr_was_short_grass", restore: "minecraft:short_grass" },
+  { id: "minecraft:tall_grass", tag: "sr_was_tall_grass", restore: "minecraft:tall_grass" },
+  { id: "minecraft:fern", tag: "sr_was_fern", restore: "minecraft:fern" },
+  { id: "minecraft:large_fern", tag: "sr_was_large_fern", restore: "minecraft:large_fern" },
+  { id: "minecraft:oak_leaves", tag: "sr_was_oak_leaves", restore: "minecraft:oak_leaves[persistent=true]" },
+  { id: "minecraft:spruce_leaves", tag: "sr_was_spruce_leaves", restore: "minecraft:spruce_leaves[persistent=true]" },
+  { id: "minecraft:birch_leaves", tag: "sr_was_birch_leaves", restore: "minecraft:birch_leaves[persistent=true]" },
+  { id: "minecraft:jungle_leaves", tag: "sr_was_jungle_leaves", restore: "minecraft:jungle_leaves[persistent=true]" },
+  { id: "minecraft:acacia_leaves", tag: "sr_was_acacia_leaves", restore: "minecraft:acacia_leaves[persistent=true]" },
+  { id: "minecraft:dark_oak_leaves", tag: "sr_was_dark_oak_leaves", restore: "minecraft:dark_oak_leaves[persistent=true]" },
+  { id: "minecraft:moss_block", tag: "sr_was_moss_block", restore: "minecraft:moss_block" },
+  { id: "minecraft:moss_carpet", tag: "sr_was_moss_carpet", restore: "minecraft:moss_carpet" },
+  { id: "minecraft:vine", tag: "sr_was_vine", restore: "minecraft:vine" },
+  { id: "minecraft:poppy", tag: "sr_was_poppy", restore: "minecraft:poppy" },
+  { id: "minecraft:dandelion", tag: "sr_was_dandelion", restore: "minecraft:dandelion" },
+];
+
+// Exclude players, markers, dropped items, XP orbs, and projectiles from combat/status selectors.
+const MOB_EXCLUSIONS =
+  "type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,type=!minecraft:arrow,type=!minecraft:spectral_arrow";
+
 function fn(lines) {
   return lines.join("\n") + "\n";
 }
@@ -208,6 +231,30 @@ function build3x3Offsets() {
   return coords;
 }
 
+function buildFireTagLines(markerTag) {
+  return FLAMMABLE_BLOCKS.map(
+    (b) =>
+      `execute if block ~ ~ ~ ${b.id} run tag @n[type=minecraft:marker,tag=${markerTag},distance=..0.5] add ${b.tag}`,
+  );
+}
+
+function buildFireRestoreLines() {
+  return FLAMMABLE_BLOCKS.map(
+    (b) => `execute if entity @s[tag=${b.tag}] run setblock ~ ~ ~ ${b.restore}`,
+  );
+}
+
+/**
+ * Helper condition prefix: run only when caster should auto-restore terrain
+ * (inside arena OR sr_safe_mode enabled).
+ */
+const IF_SAFE_TARGET =
+  "execute if entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] run";
+const IF_SAFE_OPEN_TARGET =
+  "execute unless entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] if entity @n[type=minecraft:player,tag=sr_caster,tag=sr_safe_mode] run";
+const IF_PERSIST_OPEN_TARGET =
+  "execute unless entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] if entity @n[type=minecraft:player,tag=sr_caster,tag=!sr_safe_mode] run";
+
 /**
  * Generate all data-pack files (tags + functions) for a specific MC version band.
  */
@@ -243,23 +290,7 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/tags/block/flammable_terrain.json",
     jsonFile({
-      values: [
-        "minecraft:short_grass",
-        "minecraft:tall_grass",
-        "minecraft:fern",
-        "minecraft:large_fern",
-        "minecraft:oak_leaves",
-        "minecraft:spruce_leaves",
-        "minecraft:birch_leaves",
-        "minecraft:jungle_leaves",
-        "minecraft:acacia_leaves",
-        "minecraft:dark_oak_leaves",
-        "minecraft:moss_block",
-        "minecraft:moss_carpet",
-        "minecraft:vine",
-        "minecraft:poppy",
-        "minecraft:dandelion",
-      ],
+      values: FLAMMABLE_BLOCKS.map((b) => b.id),
     }),
   );
 
@@ -277,7 +308,7 @@ export function buildDataPackFiles(band) {
     }),
   );
 
-  // load.mcfunction — idempotent setup without /gamerule.
+  // load.mcfunction — idempotent setup without /gamerule; avoid spamming banner on /reload.
   add(
     "data/sr_mc/function/load.mcfunction",
     fn([
@@ -290,7 +321,13 @@ export function buildDataPackFiles(band) {
       "scoreboard players enable @a sr_kit",
       "scoreboard players enable @a sr_leave",
       "scoreboard players enable @a sr_safe",
-      ...welcomeMessages("@a", band),
+      "execute if entity @a[tag=sr_welcomed] run " +
+        tellraw(
+          "@a[tag=sr_welcomed]",
+          { text: "✦ Shattered Realms (碎界) 已重新載入", color: "gray" },
+          band,
+        ),
+      "execute as @a[tag=!sr_welcomed] run function sr_mc:player/welcome",
     ]),
   );
 
@@ -320,15 +357,24 @@ export function buildDataPackFiles(band) {
       "execute as @a[scores={sr_click=1..}] at @s run function sr_mc:runes/detect",
       "scoreboard players set @a[scores={sr_click=1..}] sr_click 0",
       "",
-      "# Tick temporary elemental markers and mobs",
+      "# Tick temporary elemental markers and living mobs only",
       "execute as @e[type=minecraft:marker,tag=sr_marker] at @s run function sr_mc:world/tick_marker",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,scores={sr_burn=1..}] at @s run function sr_mc:status/tick_burn",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,scores={sr_frost=1..}] at @s run function sr_mc:status/tick_frost",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,scores={sr_vine=1..}] at @s run function sr_mc:status/tick_vine",
+      `execute as @e[${MOB_EXCLUSIONS},scores={sr_burn=1..}] at @s run function sr_mc:status/tick_burn`,
+      `execute as @e[${MOB_EXCLUSIONS},scores={sr_frost=1..}] at @s run function sr_mc:status/tick_frost`,
+      `execute as @e[${MOB_EXCLUSIONS},scores={sr_vine=1..}] at @s run function sr_mc:status/tick_vine`,
       "",
       "# Arena progression and crisp actionbar HUD",
       "execute if entity @e[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/tick",
       "execute as @a[scores={sr_in_arena=1..}] run function sr_mc:player/hud",
+    ]),
+  );
+
+  // player/welcome.mcfunction — sends full banner once per player.
+  add(
+    "data/sr_mc/function/player/welcome.mcfunction",
+    fn([
+      "tag @s add sr_welcomed",
+      ...welcomeMessages("@s", band),
     ]),
   );
 
@@ -347,7 +393,7 @@ export function buildDataPackFiles(band) {
       "scoreboard players enable @s sr_kit",
       "scoreboard players enable @s sr_leave",
       "scoreboard players enable @s sr_safe",
-      ...welcomeMessages("@s", band),
+      "execute if entity @s[tag=!sr_welcomed] run function sr_mc:player/welcome",
     ]),
   );
 
@@ -379,7 +425,7 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/trigger/play.mcfunction",
     fn([
       "scoreboard players set @s sr_play 0",
-      "function sr_mc:arena/start",
+      "function sr_mc:arena/try_start",
     ]),
   );
 
@@ -534,7 +580,7 @@ export function buildDataPackFiles(band) {
       "execute if block ~ ~ ~ minecraft:water run function sr_mc:runes/flame/impact",
       "execute if entity @s[tag=!sr_hit] if block ~ ~ ~ #sr_mc:ice_blocks run function sr_mc:runes/flame/impact",
       "execute if entity @s[tag=!sr_hit] unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/flame/impact",
-      "execute if entity @s[tag=!sr_hit] if entity @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..1.6] run function sr_mc:runes/flame/impact",
+      `execute if entity @s[tag=!sr_hit] if entity @e[${MOB_EXCLUSIONS},distance=..1.6] run function sr_mc:runes/flame/impact`,
       "execute if entity @s[tag=!sr_hit] if score @s sr_step matches 12.. run function sr_mc:runes/flame/impact",
       "execute if entity @s[tag=!sr_hit] positioned ^ ^ ^1 run function sr_mc:runes/flame/step",
     ]),
@@ -547,10 +593,10 @@ export function buildDataPackFiles(band) {
       "particle minecraft:flame ~ ~0.2 ~ 0.7 0.4 0.7 0.06 24",
       "particle minecraft:smoke ~ ~0.3 ~ 0.5 0.3 0.5 0.04 12",
       "# Trigger Vine Burn combo on primed enemies",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,scores={sr_vine=1..},distance=..3.2] at @s run function sr_mc:reactions/vine_burn",
+      `execute as @e[${MOB_EXCLUSIONS},scores={sr_vine=1..},distance=..3.2] at @s run function sr_mc:reactions/vine_burn`,
       "# Direct flame hit and burn mark",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..2.6] at @s run function sr_mc:runes/flame/hit_mob",
-      "# Melt nearby ice/snow into water first, then vaporize water into steam",
+      `execute as @e[${MOB_EXCLUSIONS},distance=..2.6] at @s run function sr_mc:runes/flame/hit_mob`,
+      "# Melt nearby ice/snow into water and vaporize water into steam",
       ...build3x3Offsets().map(
         ([dx, dz]) =>
           `execute positioned ~${dx} ~-0.5 ~${dz} run function sr_mc:runes/flame/tile`,
@@ -574,7 +620,7 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/runes/flame/tile.mcfunction",
     fn([
-      "# Vaporize water into steam cloud (cools back to water after timer)",
+      "# Vaporize water into steam cloud (cools back to water in safe/arena mode)",
       "execute if block ~ ~ ~ minecraft:water run function sr_mc:reactions/steam_from_water",
       "execute if block ~ ~1 ~ minecraft:water positioned ~ ~1 ~ run function sr_mc:reactions/steam_from_water",
       "# Melt ice/snow blocks into water",
@@ -591,22 +637,18 @@ export function buildDataPackFiles(band) {
     fn([
       "execute if entity @e[type=minecraft:marker,tag=sr_fire_tile,distance=..0.7] run return 0",
       "execute if block ~ ~ ~ minecraft:water run return 0",
-      "execute if entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] run function sr_mc:runes/flame/spawn_fire_safe",
-      "execute unless entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] if entity @n[type=minecraft:player,tag=sr_caster,tag=sr_safe_mode] run function sr_mc:runes/flame/spawn_fire_safe",
-      "execute unless entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] if entity @n[type=minecraft:player,tag=sr_caster,tag=!sr_safe_mode] run function sr_mc:runes/flame/spawn_fire_open",
+      `${IF_SAFE_TARGET} function sr_mc:runes/flame/spawn_fire_safe`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/flame/spawn_fire_safe`,
+      `${IF_PERSIST_OPEN_TARGET} function sr_mc:runes/flame/spawn_fire_open`,
     ]),
   );
 
   add(
     "data/sr_mc/function/runes/flame/spawn_fire_safe.mcfunction",
     fn([
-      "summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_fire_tile\",\"sr_ring_seed\"]}",
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_fire_tile","sr_ring_seed"]}',
       "execute as @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
-      "execute if block ~ ~ ~ minecraft:short_grass run tag @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] add sr_was_grass",
-      "execute if block ~ ~ ~ minecraft:tall_grass run tag @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] add sr_was_grass",
-      "execute if block ~ ~ ~ minecraft:oak_leaves run tag @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] add sr_was_leaves",
-      "execute if block ~ ~ ~ minecraft:moss_carpet run tag @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] add sr_was_moss_carpet",
-      "execute if block ~ ~ ~ minecraft:moss_block run tag @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] add sr_was_moss_block",
+      ...buildFireTagLines("sr_fire_tile"),
       "execute if block ~ ~ ~ #sr_mc:flammable_terrain run setblock ~ ~ ~ minecraft:fire",
       "execute if block ~ ~ ~ minecraft:air unless block ~ ~-1 ~ minecraft:air run setblock ~ ~ ~ minecraft:fire",
     ]),
@@ -615,8 +657,8 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/runes/flame/spawn_fire_open.mcfunction",
     fn([
-      "summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_fire_tile\",\"sr_ring_seed\",\"sr_persist\"]}",
-      "execute as @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] run scoreboard players set @s sr_timer 80",
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_fire_tile","sr_ring_seed","sr_persist"]}',
+      "execute as @n[type=minecraft:marker,tag=sr_fire_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
       "execute if block ~ ~ ~ #sr_mc:flammable_terrain run setblock ~ ~ ~ minecraft:fire",
       "execute if block ~ ~ ~ minecraft:air unless block ~ ~-1 ~ minecraft:air run setblock ~ ~ ~ minecraft:fire",
     ]),
@@ -644,17 +686,16 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/flame/spread_child.mcfunction",
     fn([
       "execute if entity @e[type=minecraft:marker,tag=sr_fire_tile,distance=..0.7] run return 0",
-      "execute if entity @s[tag=sr_persist] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_fire_tile\",\"sr_ring_child\",\"sr_persist\"]}",
-      "execute unless entity @s[tag=sr_persist] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_fire_tile\",\"sr_ring_child\"]}",
+      'execute if entity @s[tag=sr_persist] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_fire_tile","sr_ring_child","sr_persist"]}',
+      'execute unless entity @s[tag=sr_persist] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_fire_tile","sr_ring_child"]}',
       "execute as @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] run scoreboard players set @s sr_timer 90",
       "execute if entity @s[tag=sr_ring2] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_ring3",
       "execute if entity @s[tag=sr_ring1] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_ring2",
       "execute if entity @s[tag=sr_ring_seed] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_ring1",
-      "execute if block ~ ~ ~ minecraft:short_grass unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_was_grass",
-      "execute if block ~ ~ ~ minecraft:tall_grass unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_was_grass",
-      "execute if block ~ ~ ~ minecraft:oak_leaves unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_was_leaves",
-      "execute if block ~ ~ ~ minecraft:moss_carpet unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_was_moss_carpet",
-      "execute if block ~ ~ ~ minecraft:moss_block unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add sr_was_moss_block",
+      ...FLAMMABLE_BLOCKS.map(
+        (b) =>
+          `execute if block ~ ~ ~ ${b.id} unless entity @s[tag=sr_persist] run tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] add ${b.tag}`,
+      ),
       "tag @n[type=minecraft:marker,tag=sr_ring_child,distance=..0.5] remove sr_ring_child",
       "setblock ~ ~ ~ minecraft:fire",
       "particle minecraft:flame ~ ~0.2 ~ 0.25 0.25 0.25 0.02 4",
@@ -686,7 +727,7 @@ export function buildDataPackFiles(band) {
       "execute if block ~ ~ ~ minecraft:water run function sr_mc:runes/frost/impact",
       "execute if entity @s[tag=!sr_hit] if block ~ ~ ~ minecraft:fire run function sr_mc:runes/frost/impact",
       "execute if entity @s[tag=!sr_hit] unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/frost/impact",
-      "execute if entity @s[tag=!sr_hit] if entity @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..1.6] run function sr_mc:runes/frost/impact",
+      `execute if entity @s[tag=!sr_hit] if entity @e[${MOB_EXCLUSIONS},distance=..1.6] run function sr_mc:runes/frost/impact`,
       "execute if entity @s[tag=!sr_hit] if score @s sr_step matches 12.. run function sr_mc:runes/frost/impact",
       "execute if entity @s[tag=!sr_hit] positioned ^ ^ ^1 run function sr_mc:runes/frost/step",
     ]),
@@ -698,7 +739,7 @@ export function buildDataPackFiles(band) {
       "tag @s add sr_hit",
       "particle minecraft:snowflake ~ ~0.2 ~ 0.9 0.4 0.9 0.04 28",
       "playsound minecraft:block.glass.place block @a ~ ~ ~ 0.9 1.3",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..2.8] at @s run function sr_mc:runes/frost/hit_mob",
+      `execute as @e[${MOB_EXCLUSIONS},distance=..2.8] at @s run function sr_mc:runes/frost/hit_mob`,
       ...build3x3Offsets().map(([dx, dz]) =>
         dx === 0 && dz === 0
           ? "execute positioned ~ ~-0.5 ~ run function sr_mc:runes/frost/tile_center"
@@ -745,9 +786,9 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/frost/freeze_blue.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:blue_ice",
-      "execute unless entity @e[type=minecraft:marker,tag=sr_ice_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_ice_tile\",\"sr_was_water\"]}",
-      "execute as @n[type=minecraft:marker,tag=sr_ice_tile,distance=..0.5] run scoreboard players set @s sr_timer 200",
       "execute as @n[type=minecraft:player,tag=sr_caster] run scoreboard players add @s sr_reactions 1",
+      `${IF_SAFE_TARGET} function sr_mc:runes/frost/mark_ice_temp`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/frost/mark_ice_temp`,
     ]),
   );
 
@@ -755,12 +796,20 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/frost/freeze_packed.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:packed_ice",
-      "execute unless entity @e[type=minecraft:marker,tag=sr_ice_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_ice_tile\",\"sr_was_water\"]}",
+      `${IF_SAFE_TARGET} function sr_mc:runes/frost/mark_ice_temp`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/frost/mark_ice_temp`,
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/runes/frost/mark_ice_temp.mcfunction",
+    fn([
+      'execute unless entity @e[type=minecraft:marker,tag=sr_ice_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_ice_tile","sr_was_water"]}',
       "execute as @n[type=minecraft:marker,tag=sr_ice_tile,distance=..0.5] run scoreboard players set @s sr_timer 200",
     ]),
   );
 
-  // Wall rune
+  // Wall rune (non-overlapping half-open y_rotation angles)
   add(
     "data/sr_mc/function/runes/wall/cast.mcfunction",
     fn([
@@ -793,12 +842,12 @@ export function buildDataPackFiles(band) {
       "tag @s add sr_hit",
       "playsound minecraft:block.stone.place block @a ~ ~ ~ 1.0 0.85",
       "particle minecraft:cloud ~ ~1 ~ 1.0 0.8 1.0 0.03 14",
-      "# Align 3x3 wall perpendicular to caster facing direction",
-      "execute if entity @s[y_rotation=-45..45] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_x",
+      "# Align 3x3 wall perpendicular to caster facing direction (non-overlapping angle sectors)",
+      "execute if entity @s[y_rotation=-45..44.99] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_x",
       "execute if entity @s[y_rotation=135..180] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_x",
-      "execute if entity @s[y_rotation=-180..-135] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_x",
-      "execute if entity @s[y_rotation=45..135] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_z",
-      "execute if entity @s[y_rotation=-135..-45] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_z",
+      "execute if entity @s[y_rotation=-180..-135.01] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_x",
+      "execute if entity @s[y_rotation=45..134.99] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_z",
+      "execute if entity @s[y_rotation=-135..-45.01] positioned ~ ~0.2 ~ run function sr_mc:runes/wall/place_z",
     ]),
   );
 
@@ -810,7 +859,8 @@ export function buildDataPackFiles(band) {
     fn([
       "execute if entity @e[type=minecraft:marker,tag=sr_wall_block,distance=..0.6] run return 0",
       "execute if block ~ ~ ~ minecraft:water run function sr_mc:runes/wall/place_in_water",
-      "execute if block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/wall/place_in_air",
+      "execute if block ~ ~ ~ minecraft:air run function sr_mc:runes/wall/place_in_air",
+      "execute if block ~ ~ ~ minecraft:cave_air run function sr_mc:runes/wall/place_in_air",
     ]),
   );
 
@@ -818,7 +868,15 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/wall/place_in_air.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:stone_bricks",
-      "summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_wall_block\"]}",
+      `${IF_SAFE_TARGET} function sr_mc:runes/wall/mark_air_temp`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/wall/mark_air_temp`,
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/runes/wall/mark_air_temp.mcfunction",
+    fn([
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_wall_block"]}',
       "execute as @n[type=minecraft:marker,tag=sr_wall_block,distance=..0.5] run scoreboard players set @s sr_timer 240",
     ]),
   );
@@ -827,7 +885,15 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/wall/place_in_water.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:stone_bricks",
-      "summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_wall_block\",\"sr_was_water\"]}",
+      `${IF_SAFE_TARGET} function sr_mc:runes/wall/mark_water_temp`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/wall/mark_water_temp`,
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/runes/wall/mark_water_temp.mcfunction",
+    fn([
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_wall_block","sr_was_water"]}',
       "execute as @n[type=minecraft:marker,tag=sr_wall_block,distance=..0.5] run scoreboard players set @s sr_timer 240",
     ]),
   );
@@ -855,7 +921,7 @@ export function buildDataPackFiles(band) {
       "scoreboard players add @s sr_step 1",
       "particle minecraft:happy_villager ~ ~ ~ 0.1 0.1 0.1 0.01 2",
       "execute unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/vine/impact",
-      "execute if entity @s[tag=!sr_hit] if entity @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..1.6] run function sr_mc:runes/vine/impact",
+      `execute if entity @s[tag=!sr_hit] if entity @e[${MOB_EXCLUSIONS},distance=..1.6] run function sr_mc:runes/vine/impact`,
       "execute if entity @s[tag=!sr_hit] if score @s sr_step matches 12.. run function sr_mc:runes/vine/impact",
       "execute if entity @s[tag=!sr_hit] positioned ^ ^ ^1 run function sr_mc:runes/vine/step",
     ]),
@@ -868,7 +934,7 @@ export function buildDataPackFiles(band) {
       "particle minecraft:happy_villager ~ ~0.2 ~ 0.9 0.3 0.9 0.02 22",
       "particle minecraft:spore_blossom_air ~ ~0.4 ~ 0.9 0.4 0.9 0.02 18",
       "playsound minecraft:block.moss.place block @a ~ ~ ~ 1.0 0.8",
-      "execute as @e[type=!minecraft:player,type=!minecraft:marker,type=!minecraft:item,type=!minecraft:experience_orb,distance=..2.8] at @s run function sr_mc:runes/vine/hit_mob",
+      `execute as @e[${MOB_EXCLUSIONS},distance=..2.8] at @s run function sr_mc:runes/vine/hit_mob`,
       ...build3x3Offsets().map(
         ([dx, dz]) =>
           `execute positioned ~${dx} ~ ~${dz} run function sr_mc:runes/vine/place_patch`,
@@ -899,7 +965,24 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/runes/vine/spawn_tile.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:moss_carpet",
-      "summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_vine_tile\"]}",
+      `${IF_SAFE_TARGET} function sr_mc:runes/vine/mark_vine_temp`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:runes/vine/mark_vine_temp`,
+      `${IF_PERSIST_OPEN_TARGET} function sr_mc:runes/vine/mark_vine_persist`,
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/runes/vine/mark_vine_temp.mcfunction",
+    fn([
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_vine_tile"]}',
+      "execute as @n[type=minecraft:marker,tag=sr_vine_tile,distance=..0.5] run scoreboard players set @s sr_timer 160",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/runes/vine/mark_vine_persist.mcfunction",
+    fn([
+      'summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_vine_tile","sr_persist"]}',
       "execute as @n[type=minecraft:marker,tag=sr_vine_tile,distance=..0.5] run scoreboard players set @s sr_timer 160",
     ]),
   );
@@ -909,8 +992,9 @@ export function buildDataPackFiles(band) {
     "data/sr_mc/function/reactions/steam_from_water.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:air",
-      "execute unless entity @e[type=minecraft:marker,tag=sr_steam_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_steam_tile\",\"sr_was_water\"]}",
-      "execute as @n[type=minecraft:marker,tag=sr_steam_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
+      `${IF_SAFE_TARGET} function sr_mc:reactions/mark_steam_water_safe`,
+      `${IF_SAFE_OPEN_TARGET} function sr_mc:reactions/mark_steam_water_safe`,
+      `${IF_PERSIST_OPEN_TARGET} function sr_mc:reactions/mark_steam_water_persist`,
       "particle minecraft:cloud ~ ~0.4 ~ 0.45 0.45 0.45 0.03 10",
       "playsound minecraft:block.fire.extinguish block @a ~ ~ ~ 0.7 1.2",
       "execute as @n[type=minecraft:player,tag=sr_caster] run scoreboard players add @s sr_reactions 1",
@@ -918,11 +1002,28 @@ export function buildDataPackFiles(band) {
   );
 
   add(
+    "data/sr_mc/function/reactions/mark_steam_water_safe.mcfunction",
+    fn([
+      'execute unless entity @e[type=minecraft:marker,tag=sr_steam_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_steam_tile","sr_was_water"]}',
+      "execute as @n[type=minecraft:marker,tag=sr_steam_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/reactions/mark_steam_water_persist.mcfunction",
+    fn([
+      'execute unless entity @e[type=minecraft:marker,tag=sr_steam_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_steam_tile","sr_persist"]}',
+      "execute as @n[type=minecraft:marker,tag=sr_steam_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
+    ]),
+  );
+
+  add(
     "data/sr_mc/function/reactions/steam_from_fire.mcfunction",
     fn([
       "setblock ~ ~ ~ minecraft:air",
+      "execute as @e[type=minecraft:marker,tag=sr_fire_tile,distance=..0.7] at @s run function sr_mc:world/restore_fire_block",
       "kill @e[type=minecraft:marker,tag=sr_fire_tile,distance=..0.7]",
-      "execute unless entity @e[type=minecraft:marker,tag=sr_steam_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_steam_tile\"]}",
+      'execute unless entity @e[type=minecraft:marker,tag=sr_steam_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_steam_tile"]}',
       "execute as @n[type=minecraft:marker,tag=sr_steam_tile,distance=..0.5] run scoreboard players set @s sr_timer 100",
       "particle minecraft:cloud ~ ~0.5 ~ 0.5 0.4 0.5 0.03 12",
       "playsound minecraft:block.fire.extinguish block @a ~ ~ ~ 0.8 1.0",
@@ -1028,17 +1129,17 @@ export function buildDataPackFiles(band) {
       "# Only decrement markers that carry a timer (sr_arena_origin and sr_return_pos stay persistent)",
       "execute if score @s sr_timer matches 1.. run scoreboard players remove @s sr_timer 1",
       "",
-      "# Steam cloud particles and soft slowness",
+      "# Steam cloud particles and soft slowness on living mobs",
       "execute if entity @s[tag=sr_steam_tile] run particle minecraft:cloud ~ ~0.5 ~ 0.4 0.35 0.4 0.01 3",
-      "execute if entity @s[tag=sr_steam_tile] as @e[type=!minecraft:player,type=!minecraft:marker,distance=..1.5] run effect give @s minecraft:slowness 1 0 true",
+      `execute if entity @s[tag=sr_steam_tile] as @e[${MOB_EXCLUSIONS},distance=..1.5] run effect give @s minecraft:slowness 1 0 true`,
       "",
-      "# Fire tile aura and delayed ring spread",
+      "# Fire tile aura, periodic burn refresh, and guarded wildfire ring spread",
       "execute if entity @s[tag=sr_fire_tile] run particle minecraft:small_flame ~ ~0.2 ~ 0.25 0.2 0.25 0.01 1",
-      "execute if entity @s[tag=sr_fire_tile,scores={sr_timer=84}] run function sr_mc:runes/flame/spread_ring",
-      "execute if entity @s[tag=sr_fire_tile] as @e[type=!minecraft:player,type=!minecraft:marker,distance=..1.1] run scoreboard players set @s sr_burn 40",
+      "execute if entity @s[tag=sr_fire_tile,tag=!sr_spread_done,scores={sr_timer=..84}] run function sr_mc:runes/flame/spread_ring",
+      `execute if entity @s[tag=sr_fire_tile] as @e[${MOB_EXCLUSIONS},distance=..1.1] run function sr_mc:world/fire_touch`,
       "",
-      "# Vine tile refreshes snare on mobs walking over it",
-      "execute if entity @s[tag=sr_vine_tile] as @e[type=!minecraft:player,type=!minecraft:marker,distance=..1.1] run function sr_mc:world/vine_touch",
+      "# Vine tile refreshes snare on living mobs walking over it",
+      `execute if entity @s[tag=sr_vine_tile] as @e[${MOB_EXCLUSIONS},distance=..1.1] run function sr_mc:world/vine_touch`,
       "",
       "# Expire temporary blocks cleanly",
       "execute if entity @s[tag=sr_wall_block,scores={sr_timer=0}] run function sr_mc:world/expire_wall",
@@ -1046,6 +1147,14 @@ export function buildDataPackFiles(band) {
       "execute if entity @s[tag=sr_steam_tile,scores={sr_timer=0}] run function sr_mc:world/expire_steam",
       "execute if entity @s[tag=sr_vine_tile,scores={sr_timer=0}] run function sr_mc:world/expire_vine",
       "execute if entity @s[tag=sr_fire_tile,scores={sr_timer=0}] run function sr_mc:world/expire_fire",
+    ]),
+  );
+
+  // Refresh sr_burn only when low (<= 20) so tick_burn reliably fires damage at 20 every 20 ticks.
+  add(
+    "data/sr_mc/function/world/fire_touch.mcfunction",
+    fn([
+      "execute unless score @s sr_burn matches 21.. run scoreboard players set @s sr_burn 40",
     ]),
   );
 
@@ -1079,7 +1188,7 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/world/expire_steam.mcfunction",
     fn([
-      "execute if entity @s[tag=sr_was_water] if block ~ ~ ~ minecraft:air run setblock ~ ~ ~ minecraft:water",
+      "execute if entity @s[tag=!sr_persist] if entity @s[tag=sr_was_water] if block ~ ~ ~ minecraft:air run setblock ~ ~ ~ minecraft:water",
       "kill @s",
     ]),
   );
@@ -1087,41 +1196,129 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/world/expire_vine.mcfunction",
     fn([
+      "execute if entity @s[tag=sr_persist] run return run kill @s",
       "execute if block ~ ~ ~ minecraft:moss_carpet run setblock ~ ~ ~ minecraft:air",
       "kill @s",
     ]),
   );
 
   add(
+    "data/sr_mc/function/world/restore_fire_block.mcfunction",
+    fn([
+      "execute if entity @s[tag=sr_persist] run return 0",
+      "execute if block ~ ~ ~ minecraft:fire run setblock ~ ~ ~ minecraft:air",
+      ...buildFireRestoreLines(),
+    ]),
+  );
+
+  add(
     "data/sr_mc/function/world/expire_fire.mcfunction",
     fn([
-      "execute if entity @s[tag=sr_persist] run return run kill @s",
-      "execute if block ~ ~ ~ minecraft:fire run setblock ~ ~ ~ minecraft:air",
-      "execute if entity @s[tag=sr_was_grass] run setblock ~ ~ ~ minecraft:short_grass",
-      "execute if entity @s[tag=sr_was_leaves] run setblock ~ ~ ~ minecraft:oak_leaves[persistent=true]",
-      "execute if entity @s[tag=sr_was_moss_carpet] run setblock ~ ~ ~ minecraft:moss_carpet",
-      "execute if entity @s[tag=sr_was_moss_block] run setblock ~ ~ ~ minecraft:moss_block",
+      "function sr_mc:world/restore_fire_block",
       "kill @s",
     ]),
   );
 
   // Arena: Frostfire Crossing (霜焰斷橋)
   add(
+    "data/sr_mc/function/arena/try_start.mcfunction",
+    fn([
+      "# Allow replay if caller is already inside the arena; refuse overwriting another player's arena",
+      "execute if entity @e[type=minecraft:marker,tag=sr_arena_origin] if score @s sr_in_arena matches 1.. run return run function sr_mc:arena/start",
+      "execute if entity @e[type=minecraft:marker,tag=sr_arena_origin] unless score @s sr_in_arena matches 1.. run return run function sr_mc:arena/busy",
+      "",
+      "# Check sky clearance above the player before building the floating island",
+      "tag @s remove sr_sky_ok",
+      "execute positioned ~ ~24 ~ run function sr_mc:arena/check_sky",
+      "execute if entity @s[tag=!sr_sky_ok] run return run function sr_mc:arena/blocked_sky",
+      "tag @s remove sr_sky_ok",
+      "function sr_mc:arena/start",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/busy.mcfunction",
+    fn([
+      tellraw(
+        "@s",
+        {
+          text: "⚠ 目前已有另一場「霜焰斷橋」浮島戰場進行中，請等待結束後再開始（可先 ",
+          color: "yellow",
+          extra: [
+            {
+              text: "[⚔ 領取4元素符印]",
+              color: "aqua",
+              bold: true,
+              click: { action: "run_command", command: "/trigger sr_kit" },
+              hover: "在當前位置自由試用 4 枚元素符印",
+            },
+            { text: " ）。", color: "yellow" },
+          ],
+        },
+        band,
+      ),
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/check_sky.mcfunction",
+    fn([
+      "# Sample center, corners, edges, and ceiling/floor of the 21x21x13 floating arena volume",
+      "execute if block ~ ~ ~ minecraft:air if block ~ ~4 ~ minecraft:air if block ~ ~8 ~ minecraft:air if block ~ ~-3 ~ minecraft:air if block ~10 ~ ~10 minecraft:air if block ~-10 ~ ~-10 minecraft:air if block ~10 ~ ~-10 minecraft:air if block ~-10 ~ ~10 minecraft:air if block ~10 ~5 ~0 minecraft:air if block ~-10 ~5 ~0 minecraft:air if block ~0 ~5 ~10 minecraft:air if block ~0 ~5 ~-10 minecraft:air run tag @s add sr_sky_ok",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/blocked_sky.mcfunction",
+    fn([
+      tellraw(
+        "@s",
+        {
+          text: "⚠ 上方高度空間不足（需要至少 24 格上方淨空以建立浮島），請移至空曠戶外後再輸入 /trigger sr_play！",
+          color: "yellow",
+        },
+        band,
+      ),
+    ]),
+  );
+
+  add(
     "data/sr_mc/function/arena/start.mcfunction",
     fn([
-      "# Clean up any previous arena instance first",
-      "execute if entity @e[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/cleanup_blocks",
+      "# On replay inside an existing arena, rebuild at the existing origin marker",
+      "execute if entity @e[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/restart_existing",
+      "execute if entity @s[tag=sr_restarted] run return run tag @s remove sr_restarted",
       "",
-      "# Save player return anchor (preserve existing anchor on replay)",
+      "# Save player return anchor",
       "execute unless entity @e[type=minecraft:marker,tag=sr_return_pos] run data modify storage sr_mc:state return_pos set from entity @s Pos",
       "execute unless entity @e[type=minecraft:marker,tag=sr_return_pos] run data modify storage sr_mc:state return_rot set from entity @s Rotation",
-      "execute unless entity @e[type=minecraft:marker,tag=sr_return_pos] run summon minecraft:marker ~ ~ ~ {Tags:[\"sr_marker\",\"sr_return_pos\"]}",
+      'execute unless entity @e[type=minecraft:marker,tag=sr_return_pos] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_return_pos"]}',
       "",
       "# Anchor floating island 24 blocks above player",
-      "summon minecraft:marker ~ ~24 ~ {Tags:[\"sr_marker\",\"sr_arena_origin\"]}",
+      'summon minecraft:marker ~ ~24 ~ {Tags:["sr_marker","sr_arena_origin"]}',
       "execute at @n[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/build",
-      "",
-      "# Prepare player state & kit",
+      "function sr_mc:arena/begin_player",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/restart_existing.mcfunction",
+    fn([
+      "tag @s add sr_restarted",
+      "kill @e[tag=sr_arena_mob]",
+      "kill @e[type=minecraft:marker,tag=sr_wall_block]",
+      "kill @e[type=minecraft:marker,tag=sr_fire_tile]",
+      "kill @e[type=minecraft:marker,tag=sr_steam_tile]",
+      "kill @e[type=minecraft:marker,tag=sr_ice_tile]",
+      "kill @e[type=minecraft:marker,tag=sr_vine_tile]",
+      "execute at @n[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/build",
+      "function sr_mc:arena/begin_player",
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/begin_player.mcfunction",
+    fn([
       "scoreboard players set @s sr_in_arena 1",
       "scoreboard players set @s sr_reactions 0",
       "scoreboard players set @s sr_kills 0",
@@ -1130,12 +1327,8 @@ export function buildDataPackFiles(band) {
       "function sr_mc:kit/give_all",
       "effect give @s minecraft:instant_health 1 2 true",
       "effect give @s minecraft:saturation 1 5 true",
-      "",
-      "# Teleport onto west bank facing east down the bridge",
       "execute at @n[type=minecraft:marker,tag=sr_arena_origin] run tp @s ~-7 ~1 ~ -90 0",
       "playsound minecraft:entity.enderman.teleport player @s ~ ~ ~ 0.9 1.0",
-      "",
-      "# Launch Wave 1",
       "execute at @n[type=minecraft:marker,tag=sr_arena_origin] run function sr_mc:arena/wave1",
     ]),
   );
@@ -1499,8 +1692,10 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/arena/leave.mcfunction",
     fn([
+      "# Refuse tearing down the arena if return anchor is unloaded/missing",
+      "execute unless entity @e[type=minecraft:marker,tag=sr_return_pos] run return run function sr_mc:arena/return_missing",
       "function sr_mc:arena/cleanup_blocks",
-      "execute if entity @e[type=minecraft:marker,tag=sr_return_pos] at @n[type=minecraft:marker,tag=sr_return_pos] run tp @s ~ ~ ~",
+      "execute at @n[type=minecraft:marker,tag=sr_return_pos] run tp @s ~ ~ ~",
       "kill @e[type=minecraft:marker,tag=sr_return_pos]",
       "scoreboard players set @s sr_in_arena 0",
       "scoreboard players set @s sr_wave 0",
@@ -1511,6 +1706,20 @@ export function buildDataPackFiles(band) {
         {
           text: "已清除浮島戰場並返回原位置。隨時輸入 /trigger sr_play 可再次開戰！",
           color: "gray",
+        },
+        band,
+      ),
+    ]),
+  );
+
+  add(
+    "data/sr_mc/function/arena/return_missing.mcfunction",
+    fn([
+      tellraw(
+        "@s",
+        {
+          text: "⚠ 找不到返回錨點（可能尚未載入或已被移除），已保留浮島以免跌落。請確認區塊已載入後再試。",
+          color: "yellow",
         },
         band,
       ),
