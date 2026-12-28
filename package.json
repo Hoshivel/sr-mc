@@ -1,0 +1,17 @@
+{
+  "name": "sr-mc",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Shattered Realms (碎界) for Minecraft Java Edition — zero-setup elemental terrain tactics Data Pack and universal multi-loader Mod JAR.",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "build": "node scripts/build-packs.mjs && node scripts/test-packs.mjs",
+    "test": "node scripts/test-packs.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}
