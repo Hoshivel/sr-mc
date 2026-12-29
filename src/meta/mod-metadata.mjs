@@ -13,30 +13,50 @@ export function buildPackMcmeta(band) {
   const description = `Shattered Realms (碎界) — Elemental Terrain Tactics (MC ${band.label})`;
   if (band.minFormat !== null && band.maxFormat !== null) {
     // MC 1.21.9+ strictly forbids pack_format and supported_formats when min/max >= 82.
-    return JSON.stringify(
+    return (
+      JSON.stringify(
+        {
+          pack: {
+            min_format: band.minFormat,
+            max_format: band.maxFormat,
+            description,
+          },
+        },
+        null,
+        2,
+      ) + "\n"
+    );
+  }
+
+  if (band.supportedFormats !== null) {
+    return (
+      JSON.stringify(
+        {
+          pack: {
+            pack_format: band.packFormat,
+            supported_formats: band.supportedFormats,
+            description,
+          },
+        },
+        null,
+        2,
+      ) + "\n"
+    );
+  }
+
+  // MC 1.16.5-1.20.1 pre-dates supported_formats (introduced in 1.20.2).
+  return (
+    JSON.stringify(
       {
         pack: {
-          min_format: band.minFormat,
-          max_format: band.maxFormat,
+          pack_format: band.packFormat,
           description,
         },
       },
       null,
       2,
-    ) + "\n";
-  }
-
-  return JSON.stringify(
-    {
-      pack: {
-        pack_format: band.packFormat,
-        supported_formats: band.supportedFormats,
-        description,
-      },
-    },
-    null,
-    2,
-  ) + "\n";
+    ) + "\n"
+  );
 }
 
 export function buildManifestMf() {
@@ -52,81 +72,88 @@ export function buildManifestMf() {
 }
 
 export function buildFabricModJson(band) {
-  return JSON.stringify(
-    {
-      schemaVersion: 1,
-      id: MOD_ID,
-      version: `${VERSION}+${band.id}`,
-      name: "Shattered Realms (碎界)",
-      description: SHORT_DESC,
-      authors: ["Hoshivel"],
-      contact: {
-        homepage: HOMEPAGE_URL,
-        sources: REPO_URL,
-        issues: ISSUES_URL,
+  return (
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        id: MOD_ID,
+        version: `${VERSION}+${band.id}`,
+        name: "Shattered Realms (碎界)",
+        description: SHORT_DESC,
+        authors: ["Hoshivel"],
+        contact: {
+          homepage: HOMEPAGE_URL,
+          sources: REPO_URL,
+          issues: ISSUES_URL,
+        },
+        license: "Apache-2.0",
+        icon: "pack.png",
+        environment: "*",
+        depends: {
+          fabricloader: band.fabricLoaderRange || ">=0.15.0",
+          "fabric-api": "*",
+          minecraft: band.mcFabricRange,
+        },
       },
-      license: "Apache-2.0",
-      icon: "pack.png",
-      environment: "*",
-      depends: {
-        fabricloader: ">=0.15.0",
-        "fabric-api": "*",
-        minecraft: band.mcFabricRange,
-      },
-    },
-    null,
-    2,
-  ) + "\n";
+      null,
+      2,
+    ) + "\n"
+  );
 }
 
 export function buildQuiltModJson(band) {
-  return JSON.stringify(
-    {
-      schema_version: 1,
-      quilt_loader: {
-        group: "com.hoshivel",
-        id: MOD_ID,
-        version: `${VERSION}+${band.id}`,
-        metadata: {
-          name: "Shattered Realms (碎界)",
-          description: SHORT_DESC,
-          contributors: {
-            Hoshivel: "Author",
+  return (
+    JSON.stringify(
+      {
+        schema_version: 1,
+        quilt_loader: {
+          group: "com.hoshivel",
+          id: MOD_ID,
+          version: `${VERSION}+${band.id}`,
+          metadata: {
+            name: "Shattered Realms (碎界)",
+            description: SHORT_DESC,
+            contributors: {
+              Hoshivel: "Author",
+            },
+            contact: {
+              homepage: HOMEPAGE_URL,
+              sources: REPO_URL,
+              issues: ISSUES_URL,
+            },
+            license: "Apache-2.0",
+            icon: "pack.png",
           },
-          contact: {
-            homepage: HOMEPAGE_URL,
-            sources: REPO_URL,
-            issues: ISSUES_URL,
-          },
-          license: "Apache-2.0",
-          icon: "pack.png",
+          intermediate_mappings: "net.fabricmc:intermediary",
+          depends: [
+            {
+              id: "quilt_loader",
+              versions: band.quiltLoaderRange || ">=0.26.0",
+            },
+            {
+              id: "quilted_fabric_api",
+              versions: "*",
+            },
+            {
+              id: "minecraft",
+              versions: band.mcQuiltRange,
+            },
+          ],
         },
-        intermediate_mappings: "net.fabricmc:intermediary",
-        depends: [
-          {
-            id: "quilt_loader",
-            versions: ">=0.26.0",
-          },
-          {
-            id: "quilted_fabric_api",
-            versions: "*",
-          },
-          {
-            id: "minecraft",
-            versions: band.mcQuiltRange,
-          },
-        ],
       },
-    },
-    null,
-    2,
-  ) + "\n";
+      null,
+      2,
+    ) + "\n"
+  );
 }
 
 export function buildForgeModsToml(band) {
+  const depLines = band.forgeModsTomlDualNeoForge
+    ? ["mandatory=true", 'type="required"']
+    : ["mandatory=true"];
   return [
     'modLoader="lowcodefml"',
-    'loaderVersion="[47,)"',
+    `loaderVersion="${band.forgeLoaderRange || "[47,)"}"`,
     'license="Apache-2.0"',
     `issueTrackerURL="${ISSUES_URL}"`,
     "",
@@ -141,7 +168,7 @@ export function buildForgeModsToml(band) {
     "",
     `[[dependencies.${MOD_ID}]]`,
     'modId="minecraft"',
-    "mandatory=true",
+    ...depLines,
     `versionRange="${band.mcForgeRange}"`,
     'ordering="NONE"',
     'side="BOTH"',
@@ -187,9 +214,11 @@ export function buildUniversalModMetadataFiles(band) {
   if (band.includeQuilt === true) {
     files.push({ path: "quilt.mod.json", data: buildQuiltModJson(band) });
   }
-  files.push(
-    { path: "META-INF/mods.toml", data: buildForgeModsToml(band) },
-    { path: "META-INF/neoforge.mods.toml", data: buildNeoForgeModsToml(band) },
-  );
+  if (band.includeForgeModsToml === true) {
+    files.push({ path: "META-INF/mods.toml", data: buildForgeModsToml(band) });
+  }
+  if (band.includeNeoForgeModsToml === true) {
+    files.push({ path: "META-INF/neoforge.mods.toml", data: buildNeoForgeModsToml(band) });
+  }
   return files;
 }

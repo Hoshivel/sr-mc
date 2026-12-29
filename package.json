@@ -1,8 +1,8 @@
 {
   "name": "sr-mc",
   "type": "module",
-  "version": "0.1.0",
-  "description": "Shattered Realms (碎界) for Minecraft Java Edition — zero-setup elemental terrain tactics Data Pack and universal multi-loader Mod JAR.",
+  "version": "0.2.0",
+  "description": "Shattered Realms (碎界) for Minecraft Java Edition (1.7.10, 1.12.2, 1.16.5–26.4) — zero-setup elemental terrain tactics Data Packs, Multi-Loader Mod JARs, and legacy Forge Mods.",
   "license": "Apache-2.0",
   "private": true,
   "engines": {

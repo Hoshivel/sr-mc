@@ -34,6 +34,37 @@ export function buildArchiveBuffer(target, licenseBuf, iconPngBuf) {
   return buildZipBuffer(entries);
 }
 
+export function getExpectedLoaders(target) {
+  if (target.kind === "datapack") {
+    return ["vanilla", "realms", "paper", "spigot", "purpur", "folia"];
+  }
+  const loaders = ["fabric"];
+  if (target.band.includeQuilt) loaders.push("quilt");
+  if (target.band.includeForgeModsToml) loaders.push("forge");
+  if (target.band.includeNeoForgeModsToml || target.band.forgeModsTomlCoversNeoForge) {
+    loaders.push("neoforge");
+  }
+  return loaders;
+}
+
+export function getExpectedPackFormatRange(band) {
+  if (band.minFormat !== null && band.maxFormat !== null) {
+    return {
+      min_format: band.minFormat,
+      max_format: band.maxFormat,
+    };
+  }
+  if (band.supportedFormats !== null) {
+    return {
+      pack_format: band.packFormat,
+      supported_formats: band.supportedFormats,
+    };
+  }
+  return {
+    pack_format: band.packFormat,
+  };
+}
+
 function main() {
   const licenseBuf = fs.readFileSync(path.join(ROOT_DIR, "LICENSE"));
   const iconPngBuf = generatePackIconPng();
@@ -51,44 +82,26 @@ function main() {
 
     const hash = sha256Hex(buffer);
     sums.push(`${hash}  ${target.filename}`);
-    const loaders =
-      target.kind === "datapack"
-        ? ["vanilla", "realms", "paper", "spigot", "purpur", "folia"]
-        : target.band.includeQuilt
-          ? ["fabric", "quilt", "forge", "neoforge"]
-          : ["fabric", "forge", "neoforge"];
-    const packFormatRange =
-      target.band.minFormat !== null && target.band.maxFormat !== null
-        ? {
-            min_format: target.band.minFormat,
-            max_format: target.band.maxFormat,
-          }
-        : {
-            pack_format: target.band.packFormat,
-            supported_formats: target.band.supportedFormats,
-          };
-    const requiredDependencies =
-      target.kind === "datapack"
-        ? {}
-        : target.band.includeQuilt
-          ? {
-              fabric: ["fabric-api"],
-              quilt: ["quilted_fabric_api"],
-              forge: [],
-              neoforge: [],
-            }
-          : {
-              fabric: ["fabric-api"],
-              forge: [],
-              neoforge: [],
-            };
+    const loaders = getExpectedLoaders(target);
+    const packFormatRange = getExpectedPackFormatRange(target.band);
+    const requiredDependencies = {};
+    if (target.kind === "mod-jar") {
+      requiredDependencies.fabric = ["fabric-api"];
+      if (target.band.includeQuilt) requiredDependencies.quilt = ["quilted_fabric_api"];
+      if (target.band.includeForgeModsToml) requiredDependencies.forge = [];
+      if (target.band.includeNeoForgeModsToml || target.band.forgeModsTomlCoversNeoForge) {
+        requiredDependencies.neoforge = [];
+      }
+    }
 
     artifacts.push({
       filename: target.filename,
       kind: target.kind,
       versionBand: target.band.id,
       minecraftVersions: target.band.label,
+      folderStyle: target.band.folderStyle,
       syntax: target.band.syntax,
+      itemFormat: target.band.itemFormat,
       packFormatRange,
       requiredDependencies,
       sizeBytes: buffer.length,
