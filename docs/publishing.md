@@ -22,8 +22,8 @@
 | 版本區間 | `pack.mcmeta` | Data Pack (`.zip`) | Fabric | Quilt | Forge | NeoForge |
 | --- | --- | --- | --- | --- | --- | --- |
 | `1.21–1.21.4` | `pack_format: 48`, `supported_formats: [48, 61]` | 無前置 | 需 `fabric-api` (`>=1.21 <=1.21.4`) | 需 `quilted_fabric_api` (`>=1.21 <=1.21.1`) | `lowcodefml` (`[1.21,1.21.5)`) | `lowcodefml` (`[1.21,1.21.5)`) |
-| `1.21.5–1.21.8` | `pack_format: 71`, `supported_formats: [71, 81]` | 無前置 | 需 `fabric-api` (`>=1.21.5 <=1.21.8`) | 不提供 | `lowcodefml` (`[1.21.5,1.21.9)`) | `lowcodefml` (`[1.21.5,1.21.9)`) |
-| `1.21.9–1.21.11` | `min_format: 88`, `max_format: 94` | 無前置 | 需 `fabric-api` (`>=1.21.9 <=1.21.11`) | 不提供 | `lowcodefml` (`[1.21.9,1.22)`) | 省略 `lowcodefml` (`[1.21.9,1.22)`) |
+| `1.21.5–1.21.8` | `pack_format: 71`, `supported_formats: [71, 81]` | 無前置 | 需 `fabric-api` (`>=1.21.5 <=1.21.8`) | 不提供（QFAPI 僅支援至 `1.21.1`） | `lowcodefml` (`[1.21.5,1.21.9)`) | `lowcodefml` (`[1.21.5,1.21.9)`) |
+| `1.21.9–1.21.11` | `min_format: 88`, `max_format: 94` | 無前置 | 需 `fabric-api` (`>=1.21.9 <=1.21.11`) | 不提供（QFAPI 僅支援至 `1.21.1`） | `lowcodefml` (`[1.21.9,1.22)`) | 省略 `lowcodefml` (`[1.21.9,1.22)`) |
 | `26.1–26.4` | `min_format: 101`, `max_format: 129` | 無前置 | 需 `fabric-api` (`>=26.1 <26.5`) | 不提供（QFAPI 自 26.1 停更） | `lowcodefml` (`[26.1,26.5)`) | 省略 `lowcodefml` (`[26.1,26.5)`) |
 
 > **驗證範圍說明**：目前所有區間皆為「靜態封裝與離線模擬驗證通過」，尚未在真實 Minecraft Java 客戶端或伺服器啟動實測。

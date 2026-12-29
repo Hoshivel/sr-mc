@@ -839,6 +839,15 @@ function main() {
       steamFromWaterFn.includes("execute as @e[type=minecraft:marker,tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 180"),
       `steam_from_water must refresh sr_melt_tile timer to 180 in ${target.filename}`,
     );
+    const markIceTempFn = getFn("runes/frost/mark_ice_temp");
+    assert.ok(
+      markIceTempFn.includes("execute as @e[type=minecraft:marker,tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 220"),
+      `mark_ice_temp must extend sr_melt_tile timer to 220 when refreezing melted native ice/snow in ${target.filename}`,
+    );
+    assert.ok(
+      abortStartFn.includes("execute at @e[type=minecraft:marker,tag=sr_arena_origin] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air"),
+      `abort_start must clear partial arena blocks relative to sr_arena_origin in ${target.filename}`,
+    );
     assert.ok(
       tickMarker.includes("execute if entity @s[tag=sr_melt_tile,scores={sr_timer=0}] run function sr_mc:world/expire_melt"),
       `tick_marker must expire sr_melt_tile in ${target.filename}`,

@@ -932,6 +932,8 @@ export function buildDataPackFiles(band) {
       'execute unless entity @e[type=minecraft:marker,tag=sr_ice_tile,distance=..0.7] run summon minecraft:marker ~ ~ ~ {Tags:["sr_marker","sr_ice_tile","sr_was_water"]}',
       "execute if entity @n[type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}] run tag @n[type=minecraft:marker,tag=sr_ice_tile,distance=..0.5] add sr_arena_marker",
       "execute as @n[type=minecraft:marker,tag=sr_ice_tile,distance=..0.5] run scoreboard players set @s sr_timer 200",
+      "# If this water came from melted native ice/snow, delay restoration past sr_ice_tile expiry",
+      "execute as @e[type=minecraft:marker,tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 220",
     ]),
   );
 
@@ -1508,6 +1510,7 @@ export function buildDataPackFiles(band) {
   add(
     "data/sr_mc/function/arena/abort_start.mcfunction",
     fn([
+      "execute at @e[type=minecraft:marker,tag=sr_arena_origin] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air",
       "kill @e[type=minecraft:marker,tag=sr_arena_origin]",
       "execute if entity @s[tag=sr_return_created] run kill @e[type=minecraft:marker,tag=sr_return_new]",
       "tag @s remove sr_return_created",
