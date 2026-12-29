@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[36,)"
+license="Apache-2.0"
+issueTrackerURL="https://github.com/Hoshivel/sr-mc/issues"
+
+[[mods]]
+modId="sr_mc"
+version="0.2.0"
+displayName="Shattered Realms (碎界)"
+displayURL="https://sr.hoshivel.com/?utm_source=sr_mc"
+logoFile="pack.png"
+authors="Hoshivel"
+description='''Shattered Realms (碎界) — Zero-setup elemental terrain tactics with floating arena & 4 runes. (Forge 1.16.5 bundling the 1.16.5 Data Pack)'''
+
+[[dependencies.sr_mc]]
+modId="forge"
+mandatory=true
+versionRange="[36,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.sr_mc]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.16.5,1.17)"
+ordering="NONE"
+side="BOTH"

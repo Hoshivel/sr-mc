@@ -1,4 +1,4 @@
-// Format a text component node into JSON (1.21-1.21.4) or SNBT (1.21.5+).
+// Format text components, /give commands, and /summon entity data across MC 1.16.5-26.4.
 
 function escapeDouble(str) {
   return String(str)
@@ -102,24 +102,33 @@ export function titleCmd(selector, slot, node, band) {
 
 /**
  * Format /give command for one of the 4 elemental runes.
- * Uses JSON strings on 1.21-1.21.4 and SNBT + item_model on 1.21.5+.
+ * Uses legacy NBT on 1.16.5-1.20.4, JSON components on 1.20.5-1.21.4, and SNBT + item_model on 1.21.5+.
  */
 export function giveRuneCmd(selector, rune, band) {
+  const nameObj = {
+    text: rune.name,
+    color: rune.color,
+    italic: false,
+    bold: true,
+  };
+  const loreObj = {
+    text: rune.lore,
+    color: "gray",
+    italic: false,
+  };
+
+  if (band.itemFormat === "nbt") {
+    const nameJson = JSON.stringify(nameObj);
+    const loreJson = JSON.stringify(loreObj);
+    return `give ${selector} minecraft:carrot_on_a_stick{sr_rune:"${rune.id}",Enchantments:[{id:"minecraft:unbreaking",lvl:1s}],HideFlags:1,display:{Name:'${escapeSingle(nameJson)}',Lore:['${escapeSingle(loreJson)}']}} 1`;
+  }
+
   const customData = `minecraft:custom_data={sr_rune:"${rune.id}"}`;
   const glint = "minecraft:enchantment_glint_override=true";
 
   if (band.syntax === "json") {
-    const nameJson = JSON.stringify({
-      text: rune.name,
-      color: rune.color,
-      italic: false,
-      bold: true,
-    });
-    const loreJson = JSON.stringify({
-      text: rune.lore,
-      color: "gray",
-      italic: false,
-    });
+    const nameJson = JSON.stringify(nameObj);
+    const loreJson = JSON.stringify(loreObj);
     const components = [
       customData,
       glint,
@@ -129,19 +138,8 @@ export function giveRuneCmd(selector, rune, band) {
     return `give ${selector} minecraft:carrot_on_a_stick[${components.join(",")}] 1`;
   }
 
-  const nameSnbt = toSnbtValue({
-    text: rune.name,
-    color: rune.color,
-    italic: false,
-    bold: true,
-  });
-  const loreSnbt = toSnbtValue([
-    {
-      text: rune.lore,
-      color: "gray",
-      italic: false,
-    },
-  ]);
+  const nameSnbt = toSnbtValue(nameObj);
+  const loreSnbt = toSnbtValue([loreObj]);
   const components = [
     customData,
     glint,
@@ -156,7 +154,8 @@ export function giveRuneCmd(selector, rune, band) {
 
 /**
  * Format /summon NBT snippet for CustomName + optional equipment.
- * Handles 1.21.5+ switch from HandItems/ArmorItems to equipment map.
+ * Handles legacy_nbt (1.16.5-1.20.4 Count:1b), components_hands (1.20.5-1.21.4 count:1),
+ * and equipment map (1.21.5+ count:1).
  */
 export function summonMobCmd(entityType, pos, opts, band) {
   const fields = [];
@@ -180,19 +179,13 @@ export function summonMobCmd(entityType, pos, opts, band) {
   }
   if (opts.equipment) {
     const eq = opts.equipment;
-    if (band.syntax === "json") {
-      const main = eq.mainhand
-        ? `{id:"${eq.mainhand}",count:1}`
-        : "{}";
-      const off = eq.offhand
-        ? `{id:"${eq.offhand}",count:1}`
-        : "{}";
-      fields.push(`HandItems:[${main},${off}]`);
-      const feet = eq.feet ? `{id:"${eq.feet}",count:1}` : "{}";
-      const legs = eq.legs ? `{id:"${eq.legs}",count:1}` : "{}";
-      const chest = eq.chest ? `{id:"${eq.chest}",count:1}` : "{}";
-      const head = eq.head ? `{id:"${eq.head}",count:1}` : "{}";
-      fields.push(`ArmorItems:[${feet},${legs},${chest},${head}]`);
+    if (band.equipFormat === "legacy_nbt" || band.equipFormat === "components_hands") {
+      const countField = band.equipFormat === "legacy_nbt" ? "Count:1b" : "count:1";
+      const fmtItem = (id) => (id ? `{id:"${id}",${countField}}` : "{}");
+      fields.push(`HandItems:[${fmtItem(eq.mainhand)},${fmtItem(eq.offhand)}]`);
+      fields.push(
+        `ArmorItems:[${fmtItem(eq.feet)},${fmtItem(eq.legs)},${fmtItem(eq.chest)},${fmtItem(eq.head)}]`,
+      );
     } else {
       const slots = Object.entries(eq)
         .filter(([, id]) => Boolean(id))
