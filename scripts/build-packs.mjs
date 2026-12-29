@@ -51,18 +51,49 @@ function main() {
 
     const hash = sha256Hex(buffer);
     sums.push(`${hash}  ${target.filename}`);
+    const loaders =
+      target.kind === "datapack"
+        ? ["vanilla", "realms", "paper", "spigot", "purpur", "folia"]
+        : target.band.includeQuilt
+          ? ["fabric", "quilt", "forge", "neoforge"]
+          : ["fabric", "forge", "neoforge"];
+    const packFormatRange =
+      target.band.minFormat !== null && target.band.maxFormat !== null
+        ? {
+            min_format: target.band.minFormat,
+            max_format: target.band.maxFormat,
+          }
+        : {
+            pack_format: target.band.packFormat,
+            supported_formats: target.band.supportedFormats,
+          };
+    const requiredDependencies =
+      target.kind === "datapack"
+        ? {}
+        : target.band.includeQuilt
+          ? {
+              fabric: ["fabric-api"],
+              quilt: ["quilted_fabric_api"],
+              forge: [],
+              neoforge: [],
+            }
+          : {
+              fabric: ["fabric-api"],
+              forge: [],
+              neoforge: [],
+            };
+
     artifacts.push({
       filename: target.filename,
       kind: target.kind,
       versionBand: target.band.id,
       minecraftVersions: target.band.label,
       syntax: target.band.syntax,
+      packFormatRange,
+      requiredDependencies,
       sizeBytes: buffer.length,
       sha256: hash,
-      loaders:
-        target.kind === "datapack"
-          ? ["vanilla", "realms", "paper", "spigot", "purpur", "folia"]
-          : ["fabric", "quilt", "forge", "neoforge"],
+      loaders,
     });
   }
 

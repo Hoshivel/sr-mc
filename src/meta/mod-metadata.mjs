@@ -113,7 +113,7 @@ export function buildQuiltModJson(band) {
           },
           {
             id: "minecraft",
-            versions: band.mcFabricRange,
+            versions: band.mcQuiltRange,
           },
         ],
       },
@@ -150,9 +150,13 @@ export function buildForgeModsToml(band) {
 }
 
 export function buildNeoForgeModsToml(band) {
+  // NeoForge 1.21.9+ deprecates explicit modLoader="lowcodefml" for pure data-pack JARs.
+  const header = band.neoForgeUsesLowcode
+    ? ['modLoader="lowcodefml"', 'loaderVersion="[1,)"']
+    : [];
+
   return [
-    'modLoader="lowcodefml"',
-    'loaderVersion="[1,)"',
+    ...header,
     'license="Apache-2.0"',
     `issueTrackerURL="${ISSUES_URL}"`,
     "",
@@ -176,11 +180,16 @@ export function buildNeoForgeModsToml(band) {
 }
 
 export function buildUniversalModMetadataFiles(band) {
-  return [
+  const files = [
     { path: "META-INF/MANIFEST.MF", data: buildManifestMf() },
     { path: "fabric.mod.json", data: buildFabricModJson(band) },
-    { path: "quilt.mod.json", data: buildQuiltModJson(band) },
+  ];
+  if (band.includeQuilt === true) {
+    files.push({ path: "quilt.mod.json", data: buildQuiltModJson(band) });
+  }
+  files.push(
     { path: "META-INF/mods.toml", data: buildForgeModsToml(band) },
     { path: "META-INF/neoforge.mods.toml", data: buildNeoForgeModsToml(band) },
-  ];
+  );
+  return files;
 }
