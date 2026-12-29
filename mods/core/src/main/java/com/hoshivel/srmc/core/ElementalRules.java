@@ -15,11 +15,13 @@ public final class ElementalRules {
     public static final int COOLDOWN_FROST = 12;
     public static final int COOLDOWN_WALL = 16;
     public static final int COOLDOWN_VINE = 14;
+    public static final int COOLDOWN_RIFT = 14;
 
     public static final int MAX_RANGE_FLAME = 12;
     public static final int MAX_RANGE_FROST = 12;
     public static final int MAX_RANGE_VINE = 12;
     public static final int MAX_RANGE_WALL = 8;
+    public static final int MAX_RANGE_RIFT = 10;
 
     public static final int MAX_WILDFIRE_RINGS = 3;
     public static final int FREEZE_STACK_THRESHOLD = 3;
@@ -29,6 +31,14 @@ public final class ElementalRules {
     public static final float DMG_FROST_HIT = 3.0f;
     public static final float DMG_SHATTER = 8.0f;
     public static final float DMG_VINE_BURN = 9.0f;
+    public static final float DMG_RIFT_HIT = 3.0f;
+    public static final float DMG_RIFT_WALL_SLAM = 6.0f;
+    public static final float DMG_RIFT_FIRE_BONUS = 5.0f;
+    public static final float DMG_RIFT_CHASM = 999.0f;
+
+    public static final float BLESSING_WILDFIRE_BONUS = 4.0f;
+    public static final float BLESSING_PERMAFROST_BONUS = 4.0f;
+    public static final int BLESSING_SWIFT_CD_REDUCTION = 4;
 
     public static final int TIMER_FIRE_SEED = 100;
     public static final int TIMER_FIRE_CHILD = 90;
@@ -149,5 +159,12 @@ public final class ElementalRules {
 
     public static boolean shouldTriggerVineBurn(int remainingVineTicks) {
         return remainingVineTicks > 0;
+    }
+
+    public static int effectiveCooldown(int baseCooldownTicks, int blessing) {
+        if (blessing == SrConstants.BLESSING_SWIFT) {
+            return Math.max(4, baseCooldownTicks - BLESSING_SWIFT_CD_REDUCTION);
+        }
+        return baseCooldownTicks;
     }
 }

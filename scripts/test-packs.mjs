@@ -148,6 +148,7 @@ function main() {
   const manifestPath = path.join(DIST_DIR, "manifest.json");
   const sumsPath = path.join(DIST_DIR, "SHA256SUMS.txt");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.equal(manifest.version, "0.3.0", `Expected manifest version 0.3.0, got ${manifest.version}`);
   const sumsLines = fs
     .readFileSync(sumsPath, "utf8")
     .trim()
@@ -302,6 +303,18 @@ function main() {
       assert.equal(fabric.id, "sr_mc");
       assert.equal(fabric.license, "Apache-2.0");
       assert.equal(fabric.depends.minecraft, band.mcFabricRange);
+      assert.ok(fabric.version.startsWith("0.3.0+"), `Expected fabric version 0.3.0+ in ${target.filename}`);
+      assert.ok(
+        fabric.contact?.homepage?.includes("utm_medium=mod_about"),
+        `Expected fabric contact.homepage to carry utm_medium=mod_about in ${target.filename}`,
+      );
+      const mmLinks = fabric.custom?.modmenu?.links;
+      assert.ok(mmLinks, `Missing custom.modmenu.links in ${target.filename}`);
+      assert.ok(mmLinks["modmenu.homepage"]?.includes("utm_medium=mod_about"));
+      assert.equal(mmLinks["modmenu.issues"], "https://github.com/Hoshivel/sr-mc/issues");
+      assert.ok(mmLinks.Demo?.includes("utm_medium=mod_about"));
+      assert.equal(mmLinks["sr-mini"], "https://github.com/Hoshivel/sr-mini");
+      assert.equal(mmLinks["sr-wallpaper"], "https://github.com/Hoshivel/sr-wallpaper");
 
       assert.equal(
         entries.has("quilt.mod.json"),
@@ -311,6 +324,7 @@ function main() {
       if (band.includeQuilt) {
         const quilt = JSON.parse(entries.get("quilt.mod.json").toString("utf8"));
         assert.equal(quilt.quilt_loader.id, "sr_mc");
+        assert.ok(quilt.quilt_loader.metadata?.contact?.homepage?.includes("utm_medium=mod_about"));
         const quiltMcDep = quilt.quilt_loader.depends.find((d) => d.id === "minecraft");
         assert.ok(quiltMcDep, `Missing minecraft dep in quilt.mod.json for ${target.filename}`);
         assert.equal(quiltMcDep.versions, band.mcQuiltRange);
@@ -394,6 +408,7 @@ function main() {
           assert.ok(!/\bclick_event\b/.test(line), `click_event forbidden in JSON era at ${ctx}`);
           assert.ok(!/\bhover_event\b/.test(line), `hover_event forbidden in JSON era at ${ctx}`);
           assert.ok(!/item_model/.test(line), `item_model forbidden in JSON era at ${ctx}`);
+          assert.ok(!/wind_charge/.test(line), `wind_charge forbidden in pre-1.21.5 era at ${ctx}`);
           assert.ok(!/\bequipment:\{/.test(line), `equipment map forbidden in JSON era at ${ctx}`);
         } else {
           assert.ok(!/\bclickEvent\b/.test(line), `clickEvent forbidden in SNBT era at ${ctx}`);
@@ -852,7 +867,50 @@ function main() {
     assert.ok(victoryFn.includes("sr_wave=3") && victoryBodyFn.includes("scoreboard players set @s sr_victory_cd 100"));
     assert.ok(getFn("arena/finish_return").includes("scoreboard players set @s sr_victory_cd -1"));
 
-    checks += 20 + flammableTag.values.length * 3 + iceTag.values.length * 2;
+    // (o) v0.3.0: 5th Rift rune, non-blocking wave blessings (sr_pick), and sr_about trigger.
+    const kitFn = getFn("kit/give_all");
+    assert.ok(kitFn.includes('sr_rune:"rift"'), `Missing rift rune in kit/give_all for ${target.filename}`);
+    if (band.hasItemModel) {
+      assert.ok(kitFn.includes('minecraft:item_model="minecraft:wind_charge"'), `1.21.5+ rift rune must use wind_charge item_model in ${target.filename}`);
+    } else {
+      assert.equal(kitFn.includes("wind_charge"), false, `Pre-1.21.5 kit must NOT use wind_charge in ${target.filename}`);
+    }
+    const detectFn = band.returnMode === "return_run" ? getFn("runes/detect") : getFn("runes/detect_ready");
+    assert.ok(detectFn.includes("sr_mc:runes/rift/cast"), `Missing rift detection in ${target.filename}`);
+    assert.ok(functionFiles.has("runes/rift/cast") && functionFiles.has("runes/rift/hit_mob") && functionFiles.has("runes/rift/wall_slam"));
+    assert.ok(declaredObjectives.has("sr_pick") && declaredObjectives.has("sr_pick_ready") && declaredObjectives.has("sr_about") && declaredObjectives.has("sr_blessing"));
+    assert.ok(tickFn.includes("sr_mc:trigger/pick") && tickFn.includes("sr_mc:trigger/about"));
+    const pickFn = getFn("trigger/pick");
+    assert.ok(
+      pickFn.includes("sr_in_arena matches 1..") && pickFn.includes("sr_wave matches 2..") && pickFn.includes("sr_pick_ready matches 1.."),
+      `trigger/pick must gate on arena, wave>=2, and sr_pick_ready in ${target.filename}`,
+    );
+    const pickApplyFn = getFn("trigger/pick_apply");
+    assert.ok(pickApplyFn.includes("sr_mc:trigger/pick_wildfire") && pickApplyFn.includes("sr_mc:trigger/pick_permafrost") && pickApplyFn.includes("sr_mc:trigger/pick_swift"));
+    assert.ok(getFn("arena/wave2").includes("/trigger sr_pick set 1") && getFn("arena/wave2").includes("sr_pick_ready 1"));
+    assert.ok(getFn("arena/wave3").includes("/trigger sr_pick set 3") && getFn("arena/wave3").includes("sr_pick_ready 1"));
+    assert.ok(getFn("arena/begin_player").includes("scoreboard players set @s sr_blessing 0"));
+    const leaveBodyFn = band.returnMode === "return_run" ? getFn("arena/leave") : getFn("arena/leave_do");
+    assert.ok(
+      leaveBodyFn.includes("scoreboard players set @s sr_blessing 0") && leaveBodyFn.includes("scoreboard players set @s sr_pick_ready 0"),
+      `arena/leave must reset sr_blessing and sr_pick_ready in ${target.filename}`,
+    );
+    const pushCheckFn = getFn("runes/rift/push_check");
+    assert.ok(
+      pushCheckFn.includes("if block ~ ~ ~ #sr_mc:passable if block ~ ~1 ~ #sr_mc:passable"),
+      `runes/rift/push_check must check both feet and headroom in ${target.filename}`,
+    );
+    assert.equal(getFn("runes/rift/knockback_mob").includes("sr_rift_target"), false, `Dead tag sr_rift_target must be removed in ${target.filename}`);
+    for (const [entryPath, data] of entries.entries()) {
+      if (!entryPath.endsWith(".mcfunction")) continue;
+      const text = data.toString("utf8");
+      assert.equal(text.includes("4元素符印"), false, `Stale 4元素符印 found in ${target.filename}:${entryPath}`);
+      assert.equal(text.includes("4 枚元素符印"), false, `Stale 4 枚元素符印 found in ${target.filename}:${entryPath}`);
+    }
+    const aboutFn = getFn("trigger/about");
+    assert.ok(aboutFn.includes("0.3.0") && aboutFn.includes("utm_medium=chat") && aboutFn.includes("sr-mini") && aboutFn.includes("sr-wallpaper"));
+
+    checks += 38 + flammableTag.values.length * 3 + iceTag.values.length * 2;
   }
 
   // 8. Public repository boundary scan across all source files.

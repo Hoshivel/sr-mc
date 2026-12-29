@@ -33,14 +33,14 @@ hoshi test
 ```
 
 - `npm run build`／`hoshi test` 會產生 `dist/` 下的 **22 個**決定性 Node 封裝檔（11 區間 × `.zip`／`.jar`），並執行 `scripts/test-packs.mjs` 驗證格式、跨時代語法、函數／記分板參照、7,406 格淨空與 4 原點隔離模擬、決定性重現與公開邊界。
-- `./scripts/build-legacy-mods.sh` 需要 JDK 21（Gradle 8.8 執行環境）、JDK 17（RFG 1.7.10 Fernflower 反編譯）與 JDK 8（編譯 toolchain）：會執行 `mods/core` JUnit 4 測試、以 RetroFuturaGradle `1.4.9`／ForgeGradle `6.0.54` 實編譯並 SRG 反混淆 3 份 Forge `.jar`（`1.7.10`、`1.12.2`、`1.16.5`）、合併為 **25 份** `dist/manifest.json` 與 `dist/SHA256SUMS.txt`，並以 `scripts/verify-legacy-jars.mjs`（`javap`）驗證 Java 8 major `52`、`pack.png` 與真實 SRG `func_`／`field_` 引用。
+- `./scripts/build-legacy-mods.sh` 需要 JDK 21（Gradle 8.8 執行環境）、JDK 17（RFG 1.7.10 Fernflower 反編譯）與 JDK 8（編譯 toolchain）：會執行 `mods/core` JUnit 4 測試（含 `MiniBoardGame` 6 道謎題與無盡遺物驗證）、以 RetroFuturaGradle `1.4.9`／ForgeGradle `6.0.54` 實編譯並 SRG 反混淆 3 份 Forge `.jar`（`1.7.10`、`1.12.2`、`1.16.5`）、合併為 **25 份** `dist/manifest.json` 與 `dist/SHA256SUMS.txt`，並以 `scripts/verify-legacy-jars.mjs`（`javap`）驗證 Java 8 major `52`、`pack.png`、真實 SRG `func_`／`field_` 引用與非客戶端類別零 `net/minecraft/client/`／`org/lwjgl/` 引用。
 
 ## 3. 這個倉庫的特殊規則
 
 - **本倉庫是公開倉庫**，採 Apache-2.0 授權。不得提交內部服務名稱、內網位址、連接埠、金鑰、憑證、私有倉庫 Git 歷史或任何非公開資料。
 - **Node 層零外部相依與決定性建置**：根目錄 `package.json` 不新增 `dependencies` 或 `devDependencies`；相同來源重建之 `.zip`／`.jar` 必須逐位元組一致。
-- **原生低版本 Java 模組必須真實編譯與 SRG 反混淆**：`1.7.10`、`1.12.2` 不得改用假 stub 或未反混淆 MCP 名稱的 JAR；`1.16.5` Forge 缺乏 `lowcodefml`，須保留編譯版 `@Mod("sr_mc")` 封裝 JAR。
-- **免 OP 與零 `/gamerule`**：`1.16.5–26.4` 玩家互動一律透過 `/trigger`，`1.7.10`／`1.12.2` 透過免 OP `/sr` 指令；任何 `.mcfunction` 不得呼叫 `/gamerule`。
+- **原生低版本 Java 模組必須真實編譯、SRG 反混淆與伺服器側邊安全**：`1.7.10`、`1.12.2` 不得改用假 stub 或未反混淆 MCP 名稱的 JAR；`1.16.5` Forge 缺乏 `lowcodefml`，須保留編譯版 `@Mod("sr_mc")` 封裝 JAR。任何共同或伺服器端類別不得引用 `net.minecraft.client.*` 或 `org.lwjgl.*`（客戶端 GUI 須經 `@SidedProxy` 或 `DistExecutor.safeRunWhenOn` 隔離）。
+- **免 OP 與零 `/gamerule`**：`1.16.5–26.4` 玩家互動一律透過 `/trigger`（含 `sr_pick`、`sr_about`），`1.7.10`／`1.12.2` 透過免 OP `/sr` 指令（含 `pick`、`board`、`about`）；任何 `.mcfunction` 不得呼叫 `/gamerule`。
 - **嚴格版本分層**：
   - `1.16.2–1.16.5`（`pack_format: 6`）：複數資料夾、`armor_stand` 標記、NBT 物品、`minecraft:grass`、無 `moss_*`／`snowflake`／`/damage`／`return`／`execute if loaded`；Forge 另提供 Track B 實編譯 JAR。
   - `1.18.2`（`9`）、`1.19–1.19.3`（`10`）：複數資料夾、`marker`、NBT 物品、`minecraft:grass`、無 `/damage`／`return`／`execute if loaded`；Forge `lowcodefml` + Fabric + Quilt。

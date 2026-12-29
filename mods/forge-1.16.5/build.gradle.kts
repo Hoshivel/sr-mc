@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "0.2.0"
+version = "0.3.0"
 
 base {
-    archivesName.set("sr-mc-0.2.0-mc1.16.5-forge-mod")
+    archivesName.set("sr-mc-0.3.0-mc1.16.5-forge-mod")
 }
 
 java {
@@ -18,6 +18,14 @@ java {
 
 minecraft {
     mappings("official", "1.16.5")
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir("../core/src/main/java")
+        }
+    }
 }
 
 repositories {
@@ -40,7 +48,7 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-val datapackZip = file("../../dist/sr-mc-0.2.0-mc1.16.5-datapack.zip")
+val datapackZip = file("../../dist/sr-mc-0.3.0-mc1.16.5-datapack.zip")
 
 tasks.processResources {
     inputs.file(datapackZip)
@@ -50,16 +58,16 @@ tasks.processResources {
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-0.2.0-mc1.16.5-forge-mod")
+    archiveBaseName.set("sr-mc-0.3.0-mc1.16.5-forge-mod")
     archiveVersion.set("")
     manifest {
         attributes(
             mapOf(
                 "Specification-Title" to "sr_mc",
                 "Specification-Vendor" to "Hoshivel",
-                "Specification-Version" to "0.2.0",
+                "Specification-Version" to "0.3.0",
                 "Implementation-Title" to "Shattered Realms (sr-mc)",
-                "Implementation-Version" to "0.2.0",
+                "Implementation-Version" to "0.3.0",
                 "Implementation-Vendor" to "Hoshivel"
             )
         )

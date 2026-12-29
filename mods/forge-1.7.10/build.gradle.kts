@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "0.2.0"
+version = "0.3.0"
 
 base {
-    archivesName.set("sr-mc-0.2.0-mc1.7.10-forge-mod")
+    archivesName.set("sr-mc-0.3.0-mc1.7.10-forge-mod")
 }
 
 java {
@@ -56,6 +56,6 @@ tasks.processResources {
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-0.2.0-mc1.7.10-forge-mod")
+    archiveBaseName.set("sr-mc-0.3.0-mc1.7.10-forge-mod")
     archiveVersion.set("")
 }

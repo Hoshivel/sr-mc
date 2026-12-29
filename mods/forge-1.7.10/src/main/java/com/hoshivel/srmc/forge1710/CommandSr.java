@@ -17,10 +17,10 @@ import net.minecraft.util.EnumChatFormatting;
 import java.util.List;
 
 /**
- * Zero-OP /sr command for Forge 1.7.10 (play, kit, leave, safe, help).
+ * Zero-OP /sr command for Forge 1.7.10 (play, kit, leave, safe, pick, board, about, help).
  */
 public class CommandSr extends CommandBase {
-    private static final String[] SUBCOMMANDS = new String[]{"play", "kit", "leave", "safe", "help"};
+    private static final String[] SUBCOMMANDS = new String[]{"play", "kit", "leave", "safe", "pick", "board", "about", "help"};
     private final TacticalEngine1710 engine;
 
     public CommandSr(TacticalEngine1710 engine) {
@@ -34,7 +34,7 @@ public class CommandSr extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/sr <play|kit|leave|safe|help>";
+        return "/sr <play|kit|leave|safe|pick|board|about|help>";
     }
 
     @Override
@@ -51,6 +51,9 @@ public class CommandSr extends CommandBase {
     public List addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
             return getListOfStringsMatchingLastWord(args, SUBCOMMANDS);
+        }
+        if (args.length == 2 && "pick".equalsIgnoreCase(args[0])) {
+            return getListOfStringsMatchingLastWord(args, new String[]{"1", "2", "3"});
         }
         return null;
     }
@@ -71,13 +74,32 @@ public class CommandSr extends CommandBase {
             engine.leaveArena(player);
         } else if ("safe".equals(sub)) {
             engine.toggleSafeMode(player);
+        } else if ("pick".equals(sub)) {
+            int choice = 0;
+            if (args.length > 1) {
+                try {
+                    choice = Integer.parseInt(args[1]);
+                } catch (NumberFormatException ignored) {
+                    choice = 0;
+                }
+            }
+            engine.pickBlessing(player, choice);
+        } else if ("board".equals(sub)) {
+            ChatComponentText hint = new ChatComponentText("✦ 碎界星盤獨立小遊戲：[按 K 鍵開啟碎界星盤 GUI] / [Mods → Config 亦可開啟]");
+            hint.getChatStyle().setColor(EnumChatFormatting.AQUA);
+            player.addChatMessage(hint);
+            if (SrMcMod.proxy != null) {
+                SrMcMod.proxy.queueOpenBoardGui(player);
+            }
+        } else if ("about".equals(sub)) {
+            sendAbout(player);
         } else {
             sendHelp(player);
         }
     }
 
     static void sendWelcome(EntityPlayerMP player) {
-        ChatComponentText line1 = new ChatComponentText("✦ Shattered Realms (碎界) 已載入 — 元素地形戰術體驗 ");
+        ChatComponentText line1 = new ChatComponentText("✦ Shattered Realms (碎界) v" + SrConstants.VERSION + " 已載入 — 元素地形戰術體驗 ");
         line1.getChatStyle().setColor(EnumChatFormatting.GOLD).setBold(true);
         line1.appendSibling(makeCmdButton("[地形保護:/sr safe]", "/sr safe", EnumChatFormatting.GRAY, false, "切換開放世界地形自動復原模式（預設開啟）"));
 
@@ -85,20 +107,47 @@ public class CommandSr extends CommandBase {
         line2.getChatStyle().setColor(EnumChatFormatting.GRAY);
         line2.appendSibling(makeCmdButton("[▶ 立即試玩浮島戰場]", "/sr play", EnumChatFormatting.GREEN, true, "傳送至霜焰斷橋浮島戰場並開始 3 波挑戰"));
         line2.appendSibling(new ChatComponentText("  "));
-        line2.appendSibling(makeCmdButton("[⚔ 領取4元素符印]", "/sr kit", EnumChatFormatting.AQUA, true, "在當前位置領取烈焰、寒霜、築牆、荊棘符印"));
+        line2.appendSibling(makeCmdButton("[⚔ 領取5元素符印]", "/sr kit", EnumChatFormatting.AQUA, true, "在當前位置領取烈焰、寒霜、築牆、荊棘、界躍符印"));
+        line2.appendSibling(new ChatComponentText("  "));
+        line2.appendSibling(makeCmdButton("[✦ 星盤 GUI]", "/sr board", EnumChatFormatting.LIGHT_PURPLE, true, "按 K 或 Mods → Config 開啟獨立小遊戲"));
 
         player.addChatMessage(line1);
         player.addChatMessage(line2);
     }
 
+    static void sendAbout(EntityPlayerMP player) {
+        ChatComponentText title = new ChatComponentText("✦ Shattered Realms (碎界) v" + SrConstants.VERSION + " — 5 元素符印、波次祝福與碎界星盤");
+        title.getChatStyle().setColor(EnumChatFormatting.GOLD).setBold(true);
+        player.addChatMessage(title);
+
+        ChatComponentText links = new ChatComponentText("生態導航：");
+        links.getChatStyle().setColor(EnumChatFormatting.GRAY);
+        links.appendSibling(makeUrlButton("[網頁 Demo ↗]", SrConstants.CHAT_DEMO_URL, EnumChatFormatting.AQUA, "開啟瀏覽器離線戰術 Demo"));
+        links.appendSibling(new ChatComponentText(" "));
+        links.appendSibling(makeUrlButton("[碎界官網 ↗]", SrConstants.CHAT_HOMEPAGE_URL, EnumChatFormatting.GOLD, "前往 Shattered Realms 官方網站"));
+        links.appendSibling(new ChatComponentText(" "));
+        links.appendSibling(makeUrlButton("[sr-mini ↗]", SrConstants.SR_MINI_URL, EnumChatFormatting.GREEN, "前往 2D 微縮版倉庫"));
+        links.appendSibling(new ChatComponentText(" "));
+        links.appendSibling(makeUrlButton("[sr-wallpaper ↗]", SrConstants.SR_WALLPAPER_URL, EnumChatFormatting.LIGHT_PURPLE, "前往互動桌布倉庫"));
+        links.appendSibling(new ChatComponentText(" "));
+        links.appendSibling(makeUrlButton("[Issues ↗]", SrConstants.ISSUES_URL, EnumChatFormatting.GRAY, "回報問題與建議"));
+        player.addChatMessage(links);
+    }
+
+    static void sendBlessingOffer(EntityPlayerMP player) {
+        ChatComponentText line = new ChatComponentText("✦ 波次祝福（可選，不選也可繼續戰鬥）：");
+        line.getChatStyle().setColor(EnumChatFormatting.GOLD).setBold(true);
+        line.appendSibling(makeCmdButton("[1 野火增幅]", "/sr pick 1", EnumChatFormatting.RED, true, SrConstants.blessingDescription(SrConstants.BLESSING_WILDFIRE)));
+        line.appendSibling(new ChatComponentText(" "));
+        line.appendSibling(makeCmdButton("[2 永凍碎裂]", "/sr pick 2", EnumChatFormatting.AQUA, true, SrConstants.blessingDescription(SrConstants.BLESSING_PERMAFROST)));
+        line.appendSibling(new ChatComponentText(" "));
+        line.appendSibling(makeCmdButton("[3 疾風躍動]", "/sr pick 3", EnumChatFormatting.GREEN, true, SrConstants.blessingDescription(SrConstants.BLESSING_SWIFT)));
+        player.addChatMessage(line);
+    }
+
     static void sendHelp(EntityPlayerMP player) {
         sendWelcome(player);
-        ChatComponentText links = new ChatComponentText("更多資訊：");
-        links.getChatStyle().setColor(EnumChatFormatting.GRAY);
-        links.appendSibling(makeUrlButton("[網頁免登入試玩 ↗]", SrConstants.DEMO_URL, EnumChatFormatting.AQUA, "開啟瀏覽器離線戰術 Demo"));
-        links.appendSibling(new ChatComponentText("  "));
-        links.appendSibling(makeUrlButton("[碎界官網 ↗]", SrConstants.HOMEPAGE_URL, EnumChatFormatting.GOLD, "前往 Shattered Realms 官方網站"));
-        player.addChatMessage(links);
+        sendAbout(player);
     }
 
     static void sendVictory(EntityPlayerMP player) {
@@ -113,9 +162,9 @@ public class CommandSr extends CommandBase {
 
         ChatComponentText line2 = new ChatComponentText("想體驗完整六角格戰術引擎？ ");
         line2.getChatStyle().setColor(EnumChatFormatting.GRAY);
-        line2.appendSibling(makeUrlButton("[網頁免登入試玩 ↗]", SrConstants.DEMO_URL, EnumChatFormatting.AQUA, "開啟瀏覽器離線戰術 Demo"));
+        line2.appendSibling(makeUrlButton("[網頁免登入試玩 ↗]", SrConstants.CHAT_DEMO_URL, EnumChatFormatting.AQUA, "開啟瀏覽器離線戰術 Demo"));
         line2.appendSibling(new ChatComponentText("  "));
-        line2.appendSibling(makeUrlButton("[碎界官網 ↗]", SrConstants.HOMEPAGE_URL, EnumChatFormatting.GOLD, "前往 Shattered Realms 官方網站"));
+        line2.appendSibling(makeUrlButton("[碎界官網 ↗]", SrConstants.CHAT_HOMEPAGE_URL, EnumChatFormatting.GOLD, "前往 Shattered Realms 官方網站"));
 
         player.addChatMessage(line1);
         player.addChatMessage(line2);
