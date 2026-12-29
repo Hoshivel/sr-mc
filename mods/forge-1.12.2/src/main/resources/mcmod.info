@@ -2,10 +2,10 @@
   {
     "modid": "sr_mc",
     "name": "Shattered Realms",
-    "description": "Zero-setup elemental terrain tactics with 4 runes, elemental combos, and the 3-wave Frostfire Crossing floating arena. Server-side compatible, zero OP required.",
-    "version": "0.2.0",
+    "description": "Zero-setup elemental terrain tactics with 5 runes (incl. Rift knockback), wave blessings, Frostfire Crossing 3-wave arena, and standalone Shattered Astrolabe board GUI (press K or Mods -> Config). Demo: https://demo.sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about | sr-mini: https://github.com/Hoshivel/sr-mini | sr-wallpaper: https://github.com/Hoshivel/sr-wallpaper",
+    "version": "0.3.0",
     "mcversion": "1.12.2",
-    "url": "https://sr.hoshivel.com/?utm_source=sr_mc",
+    "url": "https://sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about",
     "authorList": ["Hoshivel"],
     "logoFile": "pack.png"
   }

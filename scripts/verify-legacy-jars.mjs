@@ -35,6 +35,9 @@ function walkFiles(dir, result = []) {
   return result;
 }
 
+const CLIENT_ONLY_CLASS_RE =
+  /(?:^|\/)(?:ClientProxy|SrModGuiFactory|GuiShatteredBoard|ClientSetup1165|ShatteredBoardScreen)(?:\$[^/]*)?\.class$/;
+
 function inspectBytecode(jarName, entries, expectSrg, requiredClass, requiredAnnotation) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sr-mc-javap-"));
   try {
@@ -42,7 +45,11 @@ function inspectBytecode(jarName, entries, expectSrg, requiredClass, requiredAnn
     let sawSrgRef = false;
     let sawRequiredClass = false;
     let sawAnnotation = false;
+    let sawMiniBoard = false;
+    let sawDisplayTest = false;
+    let sawDistExecutor = false;
     let checkedClasses = 0;
+    let commonSideChecked = 0;
 
     for (const [entryPath, buf] of entries.entries()) {
       if (!entryPath.endsWith(".class")) continue;
@@ -52,10 +59,35 @@ function inspectBytecode(jarName, entries, expectSrg, requiredClass, requiredAnn
       const major = buf.readUInt16BE(6);
       assert.equal(major, 52, `Expected Java 8 bytecode (major 52) in ${jarName}:${entryPath}, got ${major}`);
 
+      if (entryPath === "com/hoshivel/srmc/core/MiniBoardGame.class") {
+        sawMiniBoard = true;
+      }
+
       const outPath = path.join(tmpDir, entryPath);
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       fs.writeFileSync(outPath, buf);
       const disasm = execFileSync("javap", ["-v", "-p", outPath], { encoding: "utf8" });
+
+      // Strict side-safety check: non-client classes must NEVER reference client or LWJGL bytecode.
+      if (!CLIENT_ONLY_CLASS_RE.test(entryPath)) {
+        commonSideChecked += 1;
+        for (const forbidden of [
+          "net/minecraft/client/",
+          "org/lwjgl/",
+          "cpw/mods/fml/client/",
+          "net/minecraftforge/fml/client/",
+          "com/mojang/blaze3d/",
+          "GuiShatteredBoard",
+          "ShatteredBoardScreen",
+        ]) {
+          assert.equal(
+            disasm.includes(forbidden),
+            false,
+            `Side-safety violation: non-client class ${jarName}:${entryPath} references ${forbidden}`,
+          );
+        }
+      }
+
       if (/\b(?:func|field)_\d+_[a-zA-Z0-9_]+/.test(disasm)) {
         sawSrgRef = true;
       }
@@ -64,11 +96,18 @@ function inspectBytecode(jarName, entries, expectSrg, requiredClass, requiredAnn
         if (requiredAnnotation && disasm.includes(requiredAnnotation)) {
           sawAnnotation = true;
         }
+        if (disasm.includes("DISPLAYTEST")) {
+          sawDisplayTest = true;
+        }
+        if (disasm.includes("DistExecutor")) {
+          sawDistExecutor = true;
+        }
       }
       checkedClasses += 1;
     }
 
     assert.ok(sawClass && checkedClasses > 0, `No .class files found in ${jarName}`);
+    assert.ok(sawMiniBoard, `Missing com/hoshivel/srmc/core/MiniBoardGame.class in ${jarName}`);
     if (expectSrg) {
       assert.ok(
         sawSrgRef,
@@ -81,7 +120,11 @@ function inspectBytecode(jarName, entries, expectSrg, requiredClass, requiredAnn
     if (requiredAnnotation) {
       assert.ok(sawAnnotation, `Missing annotation ${requiredAnnotation} on ${requiredClass} in ${jarName}`);
     }
-    return checkedClasses;
+    if (requiredClass === "com/hoshivel/srmc/forge1165/SrMcForge1165Mod.class") {
+      assert.ok(sawDisplayTest, `Missing DISPLAYTEST wiring in ${jarName}`);
+      assert.ok(sawDistExecutor, `Missing DistExecutor safe client wiring in ${jarName}`);
+    }
+    return { checkedClasses, commonSideChecked };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -126,10 +169,14 @@ function main() {
     if (spec.metaFile === "mcmod.info") {
       const info = JSON.parse(entries.get("mcmod.info").toString("utf8"));
       assert.ok(Array.isArray(info) && info[0]?.modid === "sr_mc", `Invalid mcmod.info in ${spec.filename}`);
+      assert.equal(info[0].version, VERSION, `mcmod.info version mismatch in ${spec.filename}`);
+      assert.ok(info[0].url?.includes("utm_medium=mod_about"), `mcmod.info missing mod_about UTM in ${spec.filename}`);
     } else {
       const toml = entries.get("META-INF/mods.toml").toString("utf8");
       assert.ok(toml.includes('modLoader="javafml"'), `1.16.5 Forge mods.toml must use javafml`);
       assert.ok(toml.includes('modId="sr_mc"'), `1.16.5 Forge mods.toml missing modId`);
+      assert.ok(toml.includes(`version="${VERSION}"`), `1.16.5 Forge mods.toml version mismatch`);
+      assert.ok(toml.includes("utm_medium=mod_about"), `1.16.5 Forge mods.toml missing mod_about UTM`);
     }
 
     if (spec.expectDatapack) {
@@ -142,14 +189,16 @@ function main() {
       assert.ok(entries.has("data/sr_mc/tags/entity_types/undead.json"));
     }
 
-    const classCount = inspectBytecode(
+    const { checkedClasses, commonSideChecked } = inspectBytecode(
       spec.filename,
       entries,
       spec.expectSrg,
       spec.requiredClass,
       spec.requiredAnnotation,
     );
-    console.log(`Verified ${spec.filename}: ${classCount} Java 8 classes (srg=${spec.expectSrg}, datapack=${spec.expectDatapack}).`);
+    console.log(
+      `Verified ${spec.filename}: ${checkedClasses} Java 8 classes (${commonSideChecked} side-safe common, srg=${spec.expectSrg}, datapack=${spec.expectDatapack}).`,
+    );
   }
 
   // Verify merged manifest.json and SHA256SUMS.txt integrity across all 25 artifacts.

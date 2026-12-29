@@ -1,16 +1,21 @@
 import {
-  HOMEPAGE_URL,
+  ABOUT_DEMO_URL,
+  ABOUT_HOMEPAGE_URL,
   ISSUES_URL,
   MOD_ID,
   REPO_URL,
+  SR_MINI_URL,
+  SR_WALLPAPER_URL,
   VERSION,
 } from "../pack/editions.mjs";
 
 const SHORT_DESC =
-  "Shattered Realms (碎界) — Zero-setup elemental terrain tactics with floating arena & 4 runes.";
+  "Shattered Realms (碎界) — Zero-setup elemental terrain tactics with floating arena, 5 runes (incl. Rift knockback), wave blessings, and standalone Shattered Astrolabe board mini-game (Forge 1.7.10–1.16.5).";
+
+const LONG_DESC = `${SHORT_DESC} Demo: ${ABOUT_DEMO_URL} | 2D Mini: ${SR_MINI_URL} | Wallpaper: ${SR_WALLPAPER_URL}`;
 
 export function buildPackMcmeta(band) {
-  const description = `Shattered Realms (碎界) — Elemental Terrain Tactics (MC ${band.label})`;
+  const description = `Shattered Realms (碎界) — Elemental Terrain Tactics v${VERSION} (MC ${band.label})`;
   if (band.minFormat !== null && band.maxFormat !== null) {
     // MC 1.21.9+ strictly forbids pack_format and supported_formats when min/max >= 82.
     return (
@@ -82,7 +87,7 @@ export function buildFabricModJson(band) {
         description: SHORT_DESC,
         authors: ["Hoshivel"],
         contact: {
-          homepage: HOMEPAGE_URL,
+          homepage: ABOUT_HOMEPAGE_URL,
           sources: REPO_URL,
           issues: ISSUES_URL,
         },
@@ -93,6 +98,17 @@ export function buildFabricModJson(band) {
           fabricloader: band.fabricLoaderRange || ">=0.15.0",
           "fabric-api": "*",
           minecraft: band.mcFabricRange,
+        },
+        custom: {
+          modmenu: {
+            links: {
+              "modmenu.homepage": ABOUT_HOMEPAGE_URL,
+              "modmenu.issues": ISSUES_URL,
+              Demo: ABOUT_DEMO_URL,
+              "sr-mini": SR_MINI_URL,
+              "sr-wallpaper": SR_WALLPAPER_URL,
+            },
+          },
         },
       },
       null,
@@ -112,12 +128,12 @@ export function buildQuiltModJson(band) {
           version: `${VERSION}+${band.id}`,
           metadata: {
             name: "Shattered Realms (碎界)",
-            description: SHORT_DESC,
+            description: LONG_DESC,
             contributors: {
               Hoshivel: "Author",
             },
             contact: {
-              homepage: HOMEPAGE_URL,
+              homepage: ABOUT_HOMEPAGE_URL,
               sources: REPO_URL,
               issues: ISSUES_URL,
             },
@@ -161,10 +177,10 @@ export function buildForgeModsToml(band) {
     `modId="${MOD_ID}"`,
     `version="${VERSION}"`,
     'displayName="Shattered Realms (碎界)"',
-    `displayURL="${HOMEPAGE_URL}"`,
+    `displayURL="${ABOUT_HOMEPAGE_URL}"`,
     'logoFile="pack.png"',
     'authors="Hoshivel"',
-    `description='''${SHORT_DESC} (MC ${band.label})'''`,
+    `description='''${LONG_DESC} (MC ${band.label})'''`,
     "",
     `[[dependencies.${MOD_ID}]]`,
     'modId="minecraft"',
@@ -191,10 +207,10 @@ export function buildNeoForgeModsToml(band) {
     `modId="${MOD_ID}"`,
     `version="${VERSION}"`,
     'displayName="Shattered Realms (碎界)"',
-    `displayURL="${HOMEPAGE_URL}"`,
+    `displayURL="${ABOUT_HOMEPAGE_URL}"`,
     'logoFile="pack.png"',
     'authors="Hoshivel"',
-    `description='''${SHORT_DESC} (MC ${band.label})'''`,
+    `description='''${LONG_DESC} (MC ${band.label})'''`,
     "",
     `[[dependencies.${MOD_ID}]]`,
     'modId="minecraft"',

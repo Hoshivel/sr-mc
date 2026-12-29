@@ -5,12 +5,12 @@ issueTrackerURL="https://github.com/Hoshivel/sr-mc/issues"
 
 [[mods]]
 modId="sr_mc"
-version="0.2.0"
+version="0.3.0"
 displayName="Shattered Realms (碎界)"
-displayURL="https://sr.hoshivel.com/?utm_source=sr_mc"
+displayURL="https://sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about"
 logoFile="pack.png"
 authors="Hoshivel"
-description='''Shattered Realms (碎界) — Zero-setup elemental terrain tactics with floating arena & 4 runes. (Forge 1.16.5 bundling the 1.16.5 Data Pack)'''
+description='''Shattered Realms (碎界) — Zero-setup elemental terrain tactics with floating arena, 5 runes (incl. Rift knockback), wave blessings, and standalone Shattered Astrolabe board GUI (press K or Mods -> Config). Demo: https://demo.sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about | sr-mini: https://github.com/Hoshivel/sr-mini | sr-wallpaper: https://github.com/Hoshivel/sr-wallpaper (Forge 1.16.5 bundling the 1.16.5 Data Pack)'''
 
 [[dependencies.sr_mc]]
 modId="forge"

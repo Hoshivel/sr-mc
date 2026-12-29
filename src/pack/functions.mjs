@@ -1,4 +1,11 @@
-import { DEMO_URL, HOMEPAGE_URL } from "./editions.mjs";
+import {
+  CHAT_DEMO_URL,
+  CHAT_HOMEPAGE_URL,
+  ISSUES_URL,
+  SR_MINI_URL,
+  SR_WALLPAPER_URL,
+  VERSION,
+} from "./editions.mjs";
 import { giveRuneCmd, summonMobCmd, tellraw, titleCmd } from "./text.mjs";
 
 export const SCOREBOARDS = [
@@ -7,6 +14,10 @@ export const SCOREBOARDS = [
   { name: "sr_kit", criteria: "trigger" },
   { name: "sr_leave", criteria: "trigger" },
   { name: "sr_safe", criteria: "trigger" },
+  { name: "sr_pick", criteria: "trigger" },
+  { name: "sr_pick_ready", criteria: "dummy" },
+  { name: "sr_about", criteria: "trigger" },
+  { name: "sr_blessing", criteria: "dummy" },
   { name: "sr_wave", criteria: "dummy" },
   { name: "sr_frost", criteria: "dummy" },
   { name: "sr_burn", criteria: "dummy" },
@@ -80,6 +91,13 @@ function getRunes(palette) {
       color: "green",
       lore: "右鍵喚出荊棘纏繞毒傷敵人，配赤焰觸發燃爆",
       itemModel: palette.runeVineIcon,
+    },
+    {
+      id: "rift",
+      name: "界躍 · 震退符印",
+      color: "light_purple",
+      lore: "右鍵震退前方敵人，撞牆暈眩、墜淵即殺、遇火燃爆",
+      itemModel: "minecraft:wind_charge",
     },
   ];
 }
@@ -270,11 +288,19 @@ function welcomeMessages(selector, band) {
           },
           { text: "  ", color: "white", bold: false },
           {
-            text: "[⚔ 領取4元素符印]",
+            text: "[⚔ 領取5元素符印]",
             color: "aqua",
             bold: true,
             click: { action: "run_command", command: "/trigger sr_kit" },
-            hover: "在當前位置領取烈焰、寒霜、築牆、荊棘符印",
+            hover: "在當前位置領取烈焰、寒霜、築牆、荊棘、界躍符印",
+          },
+          { text: "  ", color: "white", bold: false },
+          {
+            text: "[關於碎界]",
+            color: "gold",
+            bold: false,
+            click: { action: "run_command", command: "/trigger sr_about" },
+            hover: `查看 v${VERSION} 資訊與碎界生態連結`,
           },
         ],
       },
@@ -324,7 +350,7 @@ function victoryMessages(selector, band) {
             color: "aqua",
             bold: true,
             underlined: true,
-            click: { action: "open_url", url: DEMO_URL },
+            click: { action: "open_url", url: CHAT_DEMO_URL },
             hover: "開啟瀏覽器離線戰術 Demo",
           },
           { text: "  ", color: "white", bold: false, underlined: false },
@@ -333,8 +359,47 @@ function victoryMessages(selector, band) {
             color: "gold",
             bold: true,
             underlined: true,
-            click: { action: "open_url", url: HOMEPAGE_URL },
+            click: { action: "open_url", url: CHAT_HOMEPAGE_URL },
             hover: "前往 Shattered Realms 官方網站",
+          },
+        ],
+      },
+      band,
+    ),
+  ];
+}
+
+function blessingOfferMessages(selector, band) {
+  return [
+    tellraw(
+      selector,
+      {
+        text: "✦ 波次祝福（可選，不選也可繼續戰鬥）：",
+        color: "gold",
+        bold: true,
+        extra: [
+          {
+            text: "[1 野火增幅]",
+            color: "red",
+            bold: true,
+            click: { action: "run_command", command: "/trigger sr_pick set 1" },
+            hover: "烈焰與荊棘燃爆傷害提升",
+          },
+          { text: " ", color: "white", bold: false },
+          {
+            text: "[2 永凍碎裂]",
+            color: "aqua",
+            bold: true,
+            click: { action: "run_command", command: "/trigger sr_pick set 2" },
+            hover: "寒霜碎裂傷害提升並延長凍結",
+          },
+          { text: " ", color: "white", bold: false },
+          {
+            text: "[3 疾風躍動]",
+            color: "green",
+            bold: true,
+            click: { action: "run_command", command: "/trigger sr_pick set 3" },
+            hover: "賦予迅捷速度並縮短符印冷卻",
           },
         ],
       },
@@ -521,10 +586,12 @@ export function buildDataPackFiles(band) {
     "scoreboard players enable @a sr_kit",
     "scoreboard players enable @a sr_leave",
     "scoreboard players enable @a sr_safe",
+    "scoreboard players enable @a sr_pick",
+    "scoreboard players enable @a sr_about",
     "execute if entity @a[tag=sr_welcomed] run " +
       tellraw(
         "@a[tag=sr_welcomed]",
-        { text: "✦ Shattered Realms (碎界) 已重新載入", color: "gray" },
+        { text: `✦ Shattered Realms (碎界) v${VERSION} 已重新載入`, color: "gray" },
         band,
       ),
     "execute as @a[tag=!sr_welcomed] run function sr_mc:player/welcome",
@@ -540,12 +607,16 @@ export function buildDataPackFiles(band) {
     "scoreboard players enable @a sr_kit",
     "scoreboard players enable @a sr_leave",
     "scoreboard players enable @a sr_safe",
+    "scoreboard players enable @a sr_pick",
+    "scoreboard players enable @a sr_about",
     "",
     "# Handle player triggers",
     "execute as @a[scores={sr_play=1..}] at @s run function sr_mc:trigger/play",
     "execute as @a[scores={sr_kit=1..}] at @s run function sr_mc:trigger/kit",
     "execute as @a[scores={sr_leave=1..}] at @s run function sr_mc:trigger/leave",
     "execute as @a[scores={sr_safe=1..}] at @s run function sr_mc:trigger/safe",
+    "execute as @a[scores={sr_pick=1..}] at @s run function sr_mc:trigger/pick",
+    "execute as @a[scores={sr_about=1..}] at @s run function sr_mc:trigger/about",
     "",
     "# Decrement rune cooldowns",
     "scoreboard players remove @a[scores={sr_cd=1..}] sr_cd 1",
@@ -581,10 +652,15 @@ export function buildDataPackFiles(band) {
     "scoreboard players set @s sr_in_arena 0",
     "scoreboard players set @s sr_wave 0",
     "scoreboard players set @s sr_victory_cd 0",
+    "scoreboard players set @s sr_blessing 0",
+    "scoreboard players set @s sr_pick 0",
+    "scoreboard players set @s sr_pick_ready 0",
     "scoreboard players enable @s sr_play",
     "scoreboard players enable @s sr_kit",
     "scoreboard players enable @s sr_leave",
     "scoreboard players enable @s sr_safe",
+    "scoreboard players enable @s sr_pick",
+    "scoreboard players enable @s sr_about",
     "execute if entity @s[tag=!sr_welcomed] run function sr_mc:player/welcome",
   ]);
 
@@ -621,7 +697,7 @@ export function buildDataPackFiles(band) {
     tellraw(
       "@s",
       {
-        text: "⚔ 已發放 4 枚元素符印！手持右鍵即可施放（預設開啟地形自動復原）。",
+        text: "⚔ 已發放 5 枚元素符印（含界躍震退符印）！手持右鍵即可施放（預設開啟地形自動復原）。",
         color: "aqua",
       },
       band,
@@ -700,6 +776,112 @@ export function buildDataPackFiles(band) {
     ),
   ]);
 
+  addFn("trigger/pick", [
+    "scoreboard players operation #pick sr_step = @s sr_pick",
+    "scoreboard players set @s sr_pick 0",
+    "scoreboard players enable @s sr_pick",
+    "scoreboard players set #pick_ok sr_step 0",
+    "execute if score @s sr_in_arena matches 1.. if score @s sr_wave matches 2.. if score @s sr_pick_ready matches 1.. run function sr_mc:trigger/pick_apply",
+    "execute if score #pick_ok sr_step matches 0 run " +
+      tellraw(
+        "@s",
+        { text: "⚠ 目前無可領取的波次祝福（需於浮島戰場第 2、3 波剛開始時選擇）。", color: "yellow" },
+        band,
+      ),
+  ]);
+
+  addFn("trigger/pick_apply", [
+    "execute if score #pick sr_step matches 1 run function sr_mc:trigger/pick_wildfire",
+    "execute if score #pick sr_step matches 2 run function sr_mc:trigger/pick_permafrost",
+    "execute if score #pick sr_step matches 3 run function sr_mc:trigger/pick_swift",
+  ]);
+
+  addFn("trigger/pick_wildfire", [
+    "scoreboard players set #pick_ok sr_step 1",
+    "scoreboard players set @s sr_pick_ready 0",
+    "scoreboard players set @s sr_blessing 1",
+    "playsound minecraft:entity.player.levelup player @s ~ ~ ~ 0.8 1.2",
+    tellraw("@s", { text: "✦ 已選擇祝福【野火增幅】：烈焰與荊棘燃爆傷害提升！", color: "red", bold: true }, band),
+  ]);
+
+  addFn("trigger/pick_permafrost", [
+    "scoreboard players set #pick_ok sr_step 1",
+    "scoreboard players set @s sr_pick_ready 0",
+    "scoreboard players set @s sr_blessing 2",
+    "playsound minecraft:entity.player.levelup player @s ~ ~ ~ 0.8 1.3",
+    tellraw("@s", { text: "✦ 已選擇祝福【永凍碎裂】：寒霜碎裂傷害提升並延長凍結！", color: "aqua", bold: true }, band),
+  ]);
+
+  addFn("trigger/pick_swift", [
+    "scoreboard players set #pick_ok sr_step 1",
+    "scoreboard players set @s sr_pick_ready 0",
+    "scoreboard players set @s sr_blessing 3",
+    "effect give @s minecraft:speed 120 0 true",
+    "playsound minecraft:entity.player.levelup player @s ~ ~ ~ 0.8 1.4",
+    tellraw("@s", { text: "✦ 已選擇祝福【疾風躍動】：獲得迅捷並縮短符印冷卻！", color: "green", bold: true }, band),
+  ]);
+
+  addFn("trigger/about", [
+    tellraw(
+      "@s",
+      {
+        text: `✦ Shattered Realms (碎界) v${VERSION} — 5 元素符印、波次祝福與碎界星盤`,
+        color: "gold",
+        bold: true,
+      },
+      band,
+    ),
+    tellraw(
+      "@s",
+      {
+        text: "生態導航：",
+        color: "gray",
+        extra: [
+          {
+            text: "[網頁 Demo ↗]",
+            color: "aqua",
+            underlined: true,
+            click: { action: "open_url", url: CHAT_DEMO_URL },
+            hover: "開啟瀏覽器離線戰術 Demo",
+          },
+          { text: " ", color: "white", underlined: false },
+          {
+            text: "[碎界官網 ↗]",
+            color: "gold",
+            underlined: true,
+            click: { action: "open_url", url: CHAT_HOMEPAGE_URL },
+            hover: "前往 Shattered Realms 官方網站",
+          },
+          { text: " ", color: "white", underlined: false },
+          {
+            text: "[sr-mini ↗]",
+            color: "green",
+            underlined: true,
+            click: { action: "open_url", url: SR_MINI_URL },
+            hover: "前往 2D 微縮版倉庫",
+          },
+          { text: " ", color: "white", underlined: false },
+          {
+            text: "[sr-wallpaper ↗]",
+            color: "light_purple",
+            underlined: true,
+            click: { action: "open_url", url: SR_WALLPAPER_URL },
+            hover: "前往互動桌布倉庫",
+          },
+          { text: " ", color: "white", underlined: false },
+          {
+            text: "[Issues ↗]",
+            color: "gray",
+            underlined: true,
+            click: { action: "open_url", url: ISSUES_URL },
+            hover: "回報問題與建議",
+          },
+        ],
+      },
+      band,
+    ),
+  ]);
+
   // kit/give_all.mcfunction — clear stale runes first to avoid clutter.
   const clearRuneLines =
     band.itemFormat === "nbt"
@@ -728,12 +910,14 @@ export function buildDataPackFiles(band) {
     `execute if entity @s[tag=!sr_cast_ok] if ${mainhandCheck("frost")} run function sr_mc:runes/frost/cast`,
     `execute if entity @s[tag=!sr_cast_ok] if ${mainhandCheck("wall")} run function sr_mc:runes/wall/cast`,
     `execute if entity @s[tag=!sr_cast_ok] if ${mainhandCheck("vine")} run function sr_mc:runes/vine/cast`,
+    `execute if entity @s[tag=!sr_cast_ok] if ${mainhandCheck("rift")} run function sr_mc:runes/rift/cast`,
     "",
     "# Offhand fallback",
     `execute if entity @s[tag=!sr_cast_ok] if ${offhandCheck("flame")} run function sr_mc:runes/flame/cast`,
     `execute if entity @s[tag=!sr_cast_ok] if ${offhandCheck("frost")} run function sr_mc:runes/frost/cast`,
     `execute if entity @s[tag=!sr_cast_ok] if ${offhandCheck("wall")} run function sr_mc:runes/wall/cast`,
     `execute if entity @s[tag=!sr_cast_ok] if ${offhandCheck("vine")} run function sr_mc:runes/vine/cast`,
+    `execute if entity @s[tag=!sr_cast_ok] if ${offhandCheck("rift")} run function sr_mc:runes/rift/cast`,
     "",
     "tag @s remove sr_cast_ok",
   ];
@@ -758,6 +942,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
     "scoreboard players set @s sr_cd 12",
+    "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 8",
     "scoreboard players set @s sr_step 0",
     "playsound minecraft:item.firecharge.use player @a ~ ~ ~ 0.9 1.0",
     "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/flame/step",
@@ -792,9 +977,11 @@ export function buildDataPackFiles(band) {
     "particle minecraft:flame ~ ~0.2 ~ 0.7 0.4 0.7 0.06 24",
     "particle minecraft:smoke ~ ~0.3 ~ 0.5 0.3 0.5 0.04 12",
     "# Trigger Vine Burn combo on primed enemies",
+    `execute as @e[${mobExclusions},distance=..3.2] run tag @s remove sr_flame_reacted`,
     `execute as @e[${mobExclusions},scores={sr_vine=1..},distance=..3.2] at @s run function sr_mc:reactions/vine_burn`,
     "# Direct flame hit and burn mark",
     `execute as @e[${mobExclusions},distance=..2.6] at @s run function sr_mc:runes/flame/hit_mob`,
+    `execute as @e[${mobExclusions},distance=..3.2] run tag @s remove sr_flame_reacted`,
     "# Melt nearby ice/snow into water and vaporize water into steam",
     ...build3x3Offsets().map(
       ([dx, dz]) =>
@@ -805,7 +992,18 @@ export function buildDataPackFiles(band) {
   ]);
 
   addFn("runes/flame/hit_mob", [
-    dealDamageLine(5, "minecraft:in_fire", true, "light"),
+    ...(band.hasDamageCmd
+      ? [
+          dealDamageLine(5, "minecraft:in_fire", true, "light"),
+          `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=1}")} run ${dealDamageLine(4, "minecraft:in_fire", true, "light")}`,
+        ]
+      : [
+          "# Pre-1.19.4 single-hit promotion avoids same-tick hurtTime swallowing bonus damage",
+          "scoreboard players set #flame_hit sr_step 0",
+          `execute if entity @s[tag=!sr_flame_reacted] if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=1}")} run scoreboard players set #flame_hit sr_step 1`,
+          "execute if entity @s[tag=!sr_flame_reacted] if score #flame_hit sr_step matches 1 run function sr_mc:combat/deal_heavy",
+          "execute if entity @s[tag=!sr_flame_reacted] if score #flame_hit sr_step matches 0 run function sr_mc:combat/deal_light",
+        ]),
     "scoreboard players set @s sr_burn 80",
     "particle minecraft:flame ~ ~1 ~ 0.25 0.35 0.25 0.02 8",
     "# Thaw frozen enemies on fire contact",
@@ -928,6 +1126,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
     "scoreboard players set @s sr_cd 12",
+    "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 8",
     "scoreboard players set @s sr_step 0",
     `playsound ${palette.soundFreeze} player @a ~ ~ ~ 0.8 1.2`,
     "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/frost/step",
@@ -970,9 +1169,13 @@ export function buildDataPackFiles(band) {
   ]);
 
   addFn("runes/frost/hit_mob", [
+    "tag @s remove sr_shattered_now",
     "execute if score @s sr_frost matches 3.. run function sr_mc:reactions/shatter",
     "scoreboard players add @s sr_frost 1",
-    dealDamageLine(3, "minecraft:freeze", true, "light"),
+    ...(band.hasDamageCmd
+      ? [dealDamageLine(3, "minecraft:freeze", true, "light")]
+      : ["execute if entity @s[tag=!sr_shattered_now] run function sr_mc:combat/deal_light"]),
+    "tag @s remove sr_shattered_now",
     "effect give @s minecraft:slowness 4 1 true",
     `particle ${palette.particleSnowflake} ~ ~1 ~ 0.3 0.4 0.3 0.02 10`,
     "execute if score @s sr_frost matches 3.. run function sr_mc:status/apply_freeze",
@@ -1021,6 +1224,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
     "scoreboard players set @s sr_cd 16",
+    "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 12",
     "scoreboard players set @s sr_step 0",
     "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/wall/step",
     "tag @s remove sr_caster",
@@ -1108,6 +1312,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
     "scoreboard players set @s sr_cd 14",
+    "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 10",
     "scoreboard players set @s sr_step 0",
     `playsound ${palette.soundMossPlace} block @a ~ ~ ~ 0.9 0.9`,
     "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/vine/step",
@@ -1186,6 +1391,111 @@ export function buildDataPackFiles(band) {
   addFn("runes/vine/mark_vine_persist", [
     summonMarker(["sr_marker", "sr_vine_tile", "sr_persist"]),
     `execute as ${nearest(`type=${markerId},tag=sr_vine_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 160`,
+  ]);
+
+  // Rift knockback rune (wall slam, bridge edge push, fire/vine double reaction)
+  addFn("runes/rift/cast", [
+    "tag @s add sr_cast_ok",
+    "tag @s add sr_caster",
+    "tag @s remove sr_hit",
+    "scoreboard players set @s sr_cd 14",
+    "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 10",
+    "scoreboard players set @s sr_step 0",
+    "playsound minecraft:entity.player.attack.knockback player @a ~ ~ ~ 0.9 0.85",
+    "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/rift/step",
+    "tag @s remove sr_caster",
+    "tag @s remove sr_hit",
+  ]);
+
+  const riftStepLines = [
+    "scoreboard players add @s sr_step 1",
+    "particle minecraft:cloud ~ ~ ~ 0.12 0.12 0.12 0.02 2",
+    "execute unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/rift/impact",
+    `execute if entity @s[tag=!sr_hit] if entity @e[${mobExclusions},distance=..2.0] run function sr_mc:runes/rift/impact`,
+    "execute if entity @s[tag=!sr_hit] if score @s sr_step matches 10.. run function sr_mc:runes/rift/impact",
+    "execute if entity @s[tag=!sr_hit] positioned ^ ^ ^1 run function sr_mc:runes/rift/step",
+  ];
+  if (useReturn) {
+    addFn("runes/rift/step", [
+      "execute if entity @s[tag=sr_hit] run return 0",
+      ...riftStepLines,
+    ]);
+  } else {
+    addFn("runes/rift/step", [
+      "execute if entity @s[tag=!sr_hit] run function sr_mc:runes/rift/step_body",
+    ]);
+    addFn("runes/rift/step_body", riftStepLines);
+  }
+
+  addFn("runes/rift/impact", [
+    "tag @s add sr_hit",
+    "particle minecraft:cloud ~ ~0.4 ~ 1.0 0.5 1.0 0.08 20",
+    "playsound minecraft:entity.generic.explode player @a ~ ~ ~ 0.5 1.6",
+    `execute as @e[${mobExclusions},distance=..3.2] at @s run function sr_mc:runes/rift/knockback_mob`,
+  ]);
+
+  addFn("runes/rift/knockback_mob", [
+    "tag @s remove sr_rift_fire_done",
+    "tag @s remove sr_rift_hit_done",
+    "function sr_mc:runes/rift/hit_mob",
+    `execute at @s rotated as ${nearestCaster} rotated ~ 0 positioned ^ ^ ^1.8 run function sr_mc:runes/rift/push_check`,
+    "tag @s remove sr_rift_fire_done",
+    "tag @s remove sr_rift_hit_done",
+  ]);
+
+  addFn("runes/rift/hit_mob", [
+    "# Double reaction bonus when target is primed with vine or fire",
+    "execute if score @s sr_vine matches 1.. run function sr_mc:runes/rift/prime_vine",
+    "execute if entity @s[tag=!sr_rift_fire_done] if score @s sr_burn matches 1.. run function sr_mc:runes/rift/bonus_fire",
+    "execute if entity @s[tag=!sr_rift_fire_done] if block ~ ~ ~ minecraft:fire run function sr_mc:runes/rift/bonus_fire",
+    ...(band.hasDamageCmd
+      ? [dealDamageLine(3, "minecraft:magic", true, "light")]
+      : ["execute if entity @s[tag=!sr_rift_hit_done] run function sr_mc:combat/deal_light"]),
+  ]);
+
+  addFn("runes/rift/prime_vine", [
+    "tag @s add sr_rift_fire_done",
+    "tag @s add sr_rift_hit_done",
+    "function sr_mc:reactions/vine_burn",
+  ]);
+
+  addFn("runes/rift/bonus_fire", [
+    "tag @s add sr_rift_fire_done",
+    "tag @s add sr_rift_hit_done",
+    ...(band.hasDamageCmd
+      ? [dealDamageLine(5, "minecraft:in_fire", true, "light")]
+      : ["function sr_mc:combat/deal_heavy"]),
+  ]);
+
+  addFn("runes/rift/push_check", [
+    "scoreboard players set #rift_ok sr_step 0",
+    "execute if block ~ ~ ~ #sr_mc:passable if block ~ ~1 ~ #sr_mc:passable run scoreboard players set #rift_ok sr_step 1",
+    "execute if score #rift_ok sr_step matches 1 run tp @s ~ ~ ~",
+    "execute if score #rift_ok sr_step matches 1 if entity @s[tag=!sr_rift_fire_done] if block ~ ~ ~ minecraft:fire run function sr_mc:runes/rift/dest_fire",
+    "execute if score #rift_ok sr_step matches 0 run function sr_mc:runes/rift/wall_slam",
+  ]);
+
+  addFn("runes/rift/dest_fire", [
+    "tag @s add sr_rift_fire_done",
+    ...(band.hasDamageCmd
+      ? [dealDamageLine(5, "minecraft:in_fire", true, "light")]
+      : ["execute if entity @s[tag=!sr_rift_hit_done] run function sr_mc:combat/deal_heavy"]),
+    "tag @s add sr_rift_hit_done",
+  ]);
+
+  addFn("runes/rift/wall_slam", [
+    ...(band.hasDamageCmd
+      ? [dealDamageLine(6, "minecraft:magic", true, "heavy")]
+      : ["execute if entity @s[tag=!sr_rift_hit_done] run function sr_mc:combat/deal_heavy"]),
+    "effect give @s minecraft:slowness 2 10 true",
+    "particle minecraft:crit ~ ~0.8 ~ 0.5 0.5 0.5 0.1 12",
+    "playsound minecraft:entity.player.attack.knockback hostile @a ~ ~ ~ 0.9 0.7",
+    `execute as ${nearestCaster} run scoreboard players add @s sr_reactions 1`,
+    tellraw(
+      nearestCaster,
+      { text: "✦ 觸發反應：界躍撞牆！", color: "light_purple", bold: true },
+      band,
+    ),
   ]);
 
   // Elemental reactions
@@ -1283,8 +1593,17 @@ export function buildDataPackFiles(band) {
   }
 
   addFn("reactions/vine_burn", [
+    "tag @s add sr_flame_reacted",
     "scoreboard players set @s sr_vine 0",
-    dealDamageLine(9, "minecraft:magic", true, "heavy"),
+    ...(band.hasDamageCmd
+      ? [
+          dealDamageLine(9, "minecraft:magic", true, "heavy"),
+          `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=1}")} run ${dealDamageLine(4, "minecraft:in_fire", true, "light")}`,
+        ]
+      : [
+          "# Pre-1.19.4 single heavy hit avoids hurtTime swallowing a second same-tick bonus",
+          "function sr_mc:combat/deal_heavy",
+        ]),
     "particle minecraft:explosion ~ ~0.8 ~ 0.4 0.4 0.4 0.02 3",
     "particle minecraft:flame ~ ~0.8 ~ 0.8 0.6 0.8 0.08 24",
     "playsound minecraft:entity.generic.explode hostile @a ~ ~ ~ 0.8 1.3",
@@ -1297,7 +1616,18 @@ export function buildDataPackFiles(band) {
   ]);
 
   addFn("reactions/shatter", [
-    dealDamageLine(8, "minecraft:magic", true, "heavy"),
+    "tag @s add sr_shattered_now",
+    ...(band.hasDamageCmd
+      ? [
+          dealDamageLine(8, "minecraft:magic", true, "heavy"),
+          `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=2}")} run ${dealDamageLine(4, "minecraft:magic", true, "light")}`,
+        ]
+      : [
+          "# Pre-1.19.4 single heavy hit avoids hurtTime swallowing a second same-tick bonus",
+          "function sr_mc:combat/deal_heavy",
+        ]),
+    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=2}")} run effect give @s minecraft:slowness 6 255 true`,
+    `execute unless entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_blessing=2}")} run scoreboard players set @s sr_frost 0`,
     "particle minecraft:crit ~ ~1 ~ 0.5 0.5 0.5 0.1 16",
     `particle ${palette.particleSnowflake} ~ ~1 ~ 0.6 0.6 0.6 0.08 18`,
     "playsound minecraft:block.glass.break block @a ~ ~ ~ 1.0 1.4",
@@ -1476,11 +1806,11 @@ export function buildDataPackFiles(band) {
         color: "yellow",
         extra: [
           {
-            text: "[⚔ 領取4元素符印]",
+            text: "[⚔ 領取5元素符印]",
             color: "aqua",
             bold: true,
             click: { action: "run_command", command: "/trigger sr_kit" },
-            hover: "在當前位置自由試用 4 枚元素符印",
+            hover: "在當前位置自由試用 5 枚元素符印",
           },
           { text: " ）。", color: "yellow" },
         ],
@@ -1723,6 +2053,10 @@ export function buildDataPackFiles(band) {
     "scoreboard players set @s sr_kills 0",
     "scoreboard players set @s sr_wave 1",
     "scoreboard players set @s sr_victory_cd 0",
+    "scoreboard players set @s sr_blessing 0",
+    "scoreboard players set @s sr_pick 0",
+    "scoreboard players set @s sr_pick_ready 0",
+    "scoreboard players enable @s sr_pick",
     "data merge storage sr_mc:state {active_arena:1b}",
     "function sr_mc:kit/give_all",
     "effect give @s minecraft:instant_health 1 2 true",
@@ -1821,6 +2155,9 @@ export function buildDataPackFiles(band) {
   addFn("arena/wave2", [
     "# Wave 2: Elevated Skeleton Archers + River Husks",
     "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 2",
+    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_pick_ready 1",
+    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players enable @s sr_pick",
+    ...blessingOfferMessages("@a[scores={sr_in_arena=1..}]", band),
     titleCmd(
       "@a[scores={sr_in_arena=1..}]",
       "title",
@@ -1892,6 +2229,9 @@ export function buildDataPackFiles(band) {
   addFn("arena/wave3", [
     "# Wave 3: Elite Shadow Stalker + Flame/Frost Vanguard",
     "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 3",
+    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_pick_ready 1",
+    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players enable @s sr_pick",
+    ...blessingOfferMessages("@a[scores={sr_in_arena=1..}]", band),
     titleCmd(
       "@a[scores={sr_in_arena=1..}]",
       "title",
@@ -2048,6 +2388,10 @@ export function buildDataPackFiles(band) {
     "function sr_mc:arena/cleanup_blocks",
     `execute at ${nearest(`type=${markerId},tag=sr_return_pos`)} run tp @s ~ ~ ~`,
     `kill @e[type=${markerId},tag=sr_return_pos]`,
+    "execute if score @s sr_blessing matches 3 run effect clear @s minecraft:speed",
+    "scoreboard players set @s sr_blessing 0",
+    "scoreboard players set @s sr_pick 0",
+    "scoreboard players set @s sr_pick_ready 0",
     "scoreboard players set @s sr_in_arena 0",
     "scoreboard players set @s sr_wave 0",
     "scoreboard players set @s sr_victory_cd 0",

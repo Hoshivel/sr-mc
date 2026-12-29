@@ -101,7 +101,7 @@ export function titleCmd(selector, slot, node, band) {
 }
 
 /**
- * Format /give command for one of the 4 elemental runes.
+ * Format /give command for one of the 5 elemental runes.
  * Uses legacy NBT on 1.16.5-1.20.4, JSON components on 1.20.5-1.21.4, and SNBT + item_model on 1.21.5+.
  */
 export function giveRuneCmd(selector, rune, band) {

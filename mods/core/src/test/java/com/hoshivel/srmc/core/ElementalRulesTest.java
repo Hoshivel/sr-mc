@@ -42,4 +42,16 @@ public class ElementalRulesTest {
         assertFalse(ElementalRules.shouldTriggerVineBurn(0));
         assertTrue(ElementalRules.shouldTriggerVineBurn(1));
     }
+
+    @Test
+    public void riftAndBlessingConstantsWork() {
+        assertEquals(ElementalRules.COOLDOWN_RIFT, SrConstants.runeCooldownTicks(SrConstants.RUNE_RIFT));
+        assertEquals("界躍 · 震退符印", SrConstants.runeDisplayName(SrConstants.RUNE_RIFT));
+        assertEquals(12, ElementalRules.effectiveCooldown(12, SrConstants.BLESSING_NONE));
+        assertEquals(8, ElementalRules.effectiveCooldown(12, SrConstants.BLESSING_SWIFT));
+        assertEquals(4, ElementalRules.effectiveCooldown(4, SrConstants.BLESSING_SWIFT));
+        assertEquals("野火增幅", SrConstants.blessingDisplayName(SrConstants.BLESSING_WILDFIRE));
+        assertEquals("永凍碎裂", SrConstants.blessingDisplayName(SrConstants.BLESSING_PERMAFROST));
+        assertEquals("疾風躍動", SrConstants.blessingDisplayName(SrConstants.BLESSING_SWIFT));
+    }
 }

@@ -58,6 +58,8 @@ public class TacticalEngine1122 {
         int kills;
         boolean inArena;
         int wave;
+        int blessing;
+        boolean blessingOfferReady;
         int victoryCountdown;
         double returnX;
         double returnY;
@@ -72,6 +74,8 @@ public class TacticalEngine1122 {
         int burnTicks;
         int frostStacks;
         int vineTicks;
+        int riftPushedTicks;
+        double riftStartY;
     }
 
     private static final class ArenaState {
@@ -162,6 +166,7 @@ public class TacticalEngine1122 {
             if (st.hasReturnPos && player.dimension == st.returnDim) {
                 player.setPositionAndRotation(st.returnX, st.returnY, st.returnZ, st.returnYaw, st.returnPitch);
             }
+            clearBlessing(player, st);
             st.inArena = false;
             st.wave = 0;
             st.victoryCountdown = 0;
@@ -183,6 +188,40 @@ public class TacticalEngine1122 {
         }
     }
 
+    private void clearBlessing(EntityPlayerMP player, PlayerState st) {
+        if (st.blessing == SrConstants.BLESSING_SWIFT) {
+            player.removePotionEffect(MobEffects.SPEED);
+        }
+        st.blessing = SrConstants.BLESSING_NONE;
+        st.blessingOfferReady = false;
+    }
+
+    public void pickBlessing(EntityPlayerMP player, int choice) {
+        if (choice < 1 || choice > 3) {
+            sendMsg(player, "用法：/sr pick <1|2|3>（1 野火增幅 / 2 永凍碎裂 / 3 疾風躍動）", TextFormatting.YELLOW);
+            return;
+        }
+        PlayerState st = getPlayerState(player);
+        if (!arena.active || !st.inArena || st.wave < 2 || !st.blessingOfferReady) {
+            sendMsg(player, "⚠ 目前無可領取的波次祝福（需於浮島戰場第 2、3 波剛開始時選擇）。", TextFormatting.YELLOW);
+            return;
+        }
+        if (st.blessing == SrConstants.BLESSING_SWIFT && choice != SrConstants.BLESSING_SWIFT) {
+            player.removePotionEffect(MobEffects.SPEED);
+        }
+        st.blessing = choice;
+        st.blessingOfferReady = false;
+        if (choice == SrConstants.BLESSING_SWIFT) {
+            player.addPotionEffect(new PotionEffect(MobEffects.SPEED, 2400, 0, true, false));
+        }
+        playSound(player.world, player.posX, player.posY, player.posZ, SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.8f, 1.25f);
+        sendMsg(
+            player,
+            "✦ 已選擇祝福【" + SrConstants.blessingDisplayName(choice) + "】：" + SrConstants.blessingDescription(choice),
+            choice == SrConstants.BLESSING_WILDFIRE ? TextFormatting.RED : (choice == SrConstants.BLESSING_PERMAFROST ? TextFormatting.AQUA : TextFormatting.GREEN)
+        );
+    }
+
     public void giveKit(EntityPlayerMP player, boolean notify) {
         for (int i = 0; i < player.inventory.mainInventory.size(); i++) {
             if (CommandSr.getRuneId(player.inventory.mainInventory.get(i)) != null) {
@@ -198,10 +237,11 @@ public class TacticalEngine1122 {
         giveOrDrop(player, CommandSr.createRuneStack(SrConstants.RUNE_FROST, TextFormatting.AQUA));
         giveOrDrop(player, CommandSr.createRuneStack(SrConstants.RUNE_WALL, TextFormatting.GRAY));
         giveOrDrop(player, CommandSr.createRuneStack(SrConstants.RUNE_VINE, TextFormatting.GREEN));
+        giveOrDrop(player, CommandSr.createRuneStack(SrConstants.RUNE_RIFT, TextFormatting.LIGHT_PURPLE));
         player.inventoryContainer.detectAndSendChanges();
         playSound(player.world, player.posX, player.posY, player.posZ, SoundEvents.ITEM_ARMOR_EQUIP_GENERIC, SoundCategory.PLAYERS, 0.9f, 1.1f);
         if (notify) {
-            sendMsg(player, "⚔ 已發放 4 枚元素符印！手持右鍵即可施放（預設開啟地形自動復原）。", TextFormatting.AQUA);
+            sendMsg(player, "⚔ 已發放 5 枚元素符印（含界躍震退符印）！手持右鍵即可施放（預設開啟地形自動復原）。", TextFormatting.AQUA);
         }
     }
 
@@ -230,7 +270,7 @@ public class TacticalEngine1122 {
             }
             TextComponentString busy = new TextComponentString("⚠ 目前已有另一場「霜焰斷橋」浮島戰場進行中，請等待結束後再開始（可先 ");
             busy.getStyle().setColor(TextFormatting.YELLOW);
-            busy.appendSibling(CommandSr.makeCmdButton("[⚔ 領取4元素符印]", "/sr kit", TextFormatting.AQUA, true, "在當前位置自由試用 4 枚元素符印"));
+            busy.appendSibling(CommandSr.makeCmdButton("[⚔ 領取5元素符印]", "/sr kit", TextFormatting.AQUA, true, "在當前位置自由試用 5 枚元素符印"));
             TextComponentString end = new TextComponentString(" ）。");
             end.getStyle().setColor(TextFormatting.YELLOW);
             busy.appendSibling(end);
@@ -292,6 +332,7 @@ public class TacticalEngine1122 {
         st.reactions = 0;
         st.kills = 0;
         st.wave = 1;
+        clearBlessing(player, st);
         st.victoryCountdown = 0;
         giveKit(player, false);
         player.addPotionEffect(new PotionEffect(MobEffects.INSTANT_HEALTH, 1, 2, true, false));
@@ -338,6 +379,7 @@ public class TacticalEngine1122 {
             });
         }
         player.connection.setPlayerLocation(st.returnX, st.returnY, st.returnZ, st.returnYaw, st.returnPitch);
+        clearBlessing(player, st);
         st.inArena = false;
         st.wave = 0;
         st.victoryCountdown = 0;
@@ -438,6 +480,8 @@ public class TacticalEngine1122 {
             spawnHusk(world, ox + 5.5, oy + 1, oz + 2.5, TextFormatting.YELLOW + "草野劫掠者", null);
         } else if (wave == 2) {
             sendTitle(player, "第 2 波 · 高地齊射", TextFormatting.AQUA, "築牆擋箭，或以寒霜冰封河道突擊高台");
+            st.blessingOfferReady = true;
+            CommandSr.sendBlessingOffer(player);
             playSound(world, ox, oy, oz, SoundEvents.BLOCK_NOTE_PLING, SoundCategory.PLAYERS, 0.9f, 1.25f);
             spawnSkeleton(world, ox + 8.5, oy + 3, oz - 3.5, TextFormatting.AQUA + "高台射手");
             spawnSkeleton(world, ox + 8.5, oy + 3, oz + 4.5, TextFormatting.AQUA + "高台射手");
@@ -446,6 +490,8 @@ public class TacticalEngine1122 {
             spawnHusk(world, ox + 4.5, oy + 1, oz + 0.5, TextFormatting.GOLD + "碎橋重卒", null);
         } else if (wave == 3) {
             sendTitle(player, "第 3 波 · 暗影追獵者", TextFormatting.LIGHT_PURPLE, "活用元素反應擊破精英與護衛");
+            st.blessingOfferReady = true;
+            CommandSr.sendBlessingOffer(player);
             playSound(world, ox, oy, oz, SoundEvents.ENTITY_WITHER_SPAWN, SoundCategory.HOSTILE, 0.65f, 1.15f);
             spawnBoss(world, ox + 8.5, oy + 3, oz + 0.5);
             spawnStray(world, ox + 7.5, oy + 3, oz - 3.5, TextFormatting.AQUA + "霜衛");
@@ -509,7 +555,7 @@ public class TacticalEngine1122 {
         if (st.cooldown > 0) {
             return;
         }
-        st.cooldown = SrConstants.runeCooldownTicks(runeId);
+        st.cooldown = ElementalRules.effectiveCooldown(SrConstants.runeCooldownTicks(runeId), st.blessing);
         WorldServer world = player.getServerWorld();
         boolean trackSafe = st.inArena || st.safeMode;
         boolean arenaOwned = st.inArena;
@@ -529,6 +575,10 @@ public class TacticalEngine1122 {
             playSound(world, player.posX, player.posY, player.posZ, SoundEvents.BLOCK_GRASS_PLACE, SoundCategory.BLOCKS, 0.9f, 0.9f);
             Vec3d hit = raycast(world, player, ElementalRules.MAX_RANGE_VINE, EnumParticleTypes.VILLAGER_HAPPY, false, false);
             impactVine(world, player, hit, trackSafe, arenaOwned);
+        } else if (SrConstants.RUNE_RIFT.equals(runeId)) {
+            playSound(world, player.posX, player.posY, player.posZ, SoundEvents.ENTITY_PLAYER_ATTACK_KNOCKBACK, SoundCategory.PLAYERS, 0.9f, 0.85f);
+            Vec3d hit = raycast(world, player, ElementalRules.MAX_RANGE_RIFT, EnumParticleTypes.CLOUD, false, false);
+            impactRift(world, player, st, hit);
         }
     }
 
@@ -563,18 +613,25 @@ public class TacticalEngine1122 {
         AxisAlignedBB comboBox = new AxisAlignedBB(hit.x - 3.2, hit.y - 2.0, hit.z - 3.2, hit.x + 3.2, hit.y + 2.5, hit.z + 3.2);
         for (EntityLivingBase mob : world.getEntitiesWithinAABB(EntityLivingBase.class, comboBox, e -> !(e instanceof EntityPlayer))) {
             MobStatus ms = getMobStatus(mob.getUniqueID());
+            float fireBonus = st.blessing == SrConstants.BLESSING_WILDFIRE ? ElementalRules.BLESSING_WILDFIRE_BONUS : 0.0f;
+            float totalDamage = 0.0f;
+            DamageSource src = DamageSource.IN_FIRE;
             if (ElementalRules.shouldTriggerVineBurn(ms.vineTicks)) {
                 ms.vineTicks = 0;
-                mob.attackEntityFrom(DamageSource.causeIndirectMagicDamage(player, player), ElementalRules.DMG_VINE_BURN);
+                totalDamage += ElementalRules.DMG_VINE_BURN + fireBonus;
+                src = DamageSource.causeIndirectMagicDamage(player, player);
                 world.spawnParticle(EnumParticleTypes.EXPLOSION_NORMAL, mob.posX, mob.posY + 0.8, mob.posZ, 3, 0.4, 0.4, 0.4, 0.02);
                 playSound(world, mob.posX, mob.posY, mob.posZ, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, 0.8f, 1.3f);
                 st.reactions += 1;
                 sendMsg(player, "✦ 觸發反應：荊棘燃爆！", TextFormatting.GOLD);
             }
             if (mob.getDistanceSq(hit.x, hit.y, hit.z) <= 2.6 * 2.6) {
-                mob.attackEntityFrom(DamageSource.IN_FIRE, ElementalRules.DMG_FLAME_HIT);
+                totalDamage += ElementalRules.DMG_FLAME_HIT + fireBonus;
                 ms.burnTicks = 80;
                 ms.frostStacks = 0;
+            }
+            if (totalDamage > 0.0f) {
+                mob.attackEntityFrom(src, totalDamage);
             }
         }
 
@@ -633,19 +690,30 @@ public class TacticalEngine1122 {
         AxisAlignedBB box = new AxisAlignedBB(hit.x - 2.8, hit.y - 2.0, hit.z - 2.8, hit.x + 2.8, hit.y + 2.5, hit.z + 2.8);
         for (EntityLivingBase mob : world.getEntitiesWithinAABB(EntityLivingBase.class, box, e -> !(e instanceof EntityPlayer))) {
             MobStatus ms = getMobStatus(mob.getUniqueID());
+            float frostBonus = st.blessing == SrConstants.BLESSING_PERMAFROST ? ElementalRules.BLESSING_PERMAFROST_BONUS : 0.0f;
+            int freezeDur = st.blessing == SrConstants.BLESSING_PERMAFROST ? 120 : 80;
+            float totalDamage = ElementalRules.DMG_FROST_HIT;
+            DamageSource src = DamageSource.MAGIC;
+            boolean shattered = false;
             if (ElementalRules.shouldTriggerShatter(ms.frostStacks)) {
-                mob.attackEntityFrom(DamageSource.causeIndirectMagicDamage(player, player), ElementalRules.DMG_SHATTER);
+                shattered = true;
+                totalDamage += ElementalRules.DMG_SHATTER + frostBonus;
+                src = DamageSource.causeIndirectMagicDamage(player, player);
                 world.spawnParticle(EnumParticleTypes.CRIT, mob.posX, mob.posY + 1.0, mob.posZ, 16, 0.5, 0.5, 0.5, 0.1);
                 playSound(world, mob.posX, mob.posY, mob.posZ, SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.BLOCKS, 1.0f, 1.4f);
                 st.reactions += 1;
                 sendMsg(player, "✦ 觸發反應：寒霜碎裂！", TextFormatting.AQUA);
             }
-            ms.frostStacks += 1;
-            mob.attackEntityFrom(DamageSource.MAGIC, ElementalRules.DMG_FROST_HIT);
+            mob.attackEntityFrom(src, totalDamage);
+            if (shattered && st.blessing != SrConstants.BLESSING_PERMAFROST) {
+                ms.frostStacks = 1;
+            } else {
+                ms.frostStacks += 1;
+            }
             mob.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 80, 1, true, false));
             if (ms.frostStacks >= ElementalRules.FREEZE_STACK_THRESHOLD) {
-                mob.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 80, 127, true, false));
-                mob.addPotionEffect(new PotionEffect(MobEffects.MINING_FATIGUE, 80, 127, true, false));
+                mob.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, freezeDur, 127, true, false));
+                mob.addPotionEffect(new PotionEffect(MobEffects.MINING_FATIGUE, freezeDur, 127, true, false));
             }
         }
 
@@ -738,6 +806,52 @@ public class TacticalEngine1122 {
         tracker.track(dim, pos.getX(), pos.getY(), pos.getZ(), SafeRestoreTracker.EntryKind.VINE, Blocks.AIR.getDefaultState(), ElementalRules.TIMER_VINE, arenaOwned, !trackSafe, 0);
     }
 
+    private void impactRift(WorldServer world, EntityPlayerMP player, PlayerState st, Vec3d hit) {
+        world.spawnParticle(EnumParticleTypes.CLOUD, hit.x, hit.y + 0.4, hit.z, 20, 1.0, 0.5, 1.0, 0.08);
+        Vec3d look = player.getLookVec();
+        double horizLen = Math.sqrt(look.x * look.x + look.z * look.z);
+        double dx = horizLen > 1e-4 ? look.x / horizLen : 1.0;
+        double dz = horizLen > 1e-4 ? look.z / horizLen : 0.0;
+
+        AxisAlignedBB box = new AxisAlignedBB(hit.x - 3.2, hit.y - 2.0, hit.z - 3.2, hit.x + 3.2, hit.y + 2.5, hit.z + 3.2);
+        for (EntityLivingBase mob : world.getEntitiesWithinAABB(EntityLivingBase.class, box, e -> !(e instanceof EntityPlayer))) {
+            MobStatus ms = getMobStatus(mob.getUniqueID());
+            float totalDamage = ElementalRules.DMG_RIFT_HIT;
+            ms.riftPushedTicks = 60;
+            ms.riftStartY = mob.posY;
+
+            float fireBonus = st.blessing == SrConstants.BLESSING_WILDFIRE ? ElementalRules.BLESSING_WILDFIRE_BONUS : 0.0f;
+            if (ElementalRules.shouldTriggerVineBurn(ms.vineTicks)) {
+                ms.vineTicks = 0;
+                totalDamage += ElementalRules.DMG_VINE_BURN + fireBonus;
+                world.spawnParticle(EnumParticleTypes.EXPLOSION_NORMAL, mob.posX, mob.posY + 0.8, mob.posZ, 3, 0.4, 0.4, 0.4, 0.02);
+                st.reactions += 1;
+                sendMsg(player, "✦ 雙重反應：界躍 × 荊棘燃爆！", TextFormatting.GOLD);
+            } else if (ms.burnTicks > 0 || world.getBlockState(mob.getPosition()).getBlock() == Blocks.FIRE) {
+                totalDamage += ElementalRules.DMG_RIFT_FIRE_BONUS + fireBonus;
+                st.reactions += 1;
+                sendMsg(player, "✦ 雙重反應：界躍助燃！", TextFormatting.GOLD);
+            }
+
+            // Note: Frostfire Crossing arena uses barrier perimeter blocks that trigger wall-slam.
+            BlockPos ahead = new BlockPos(mob.posX + dx * 1.8, mob.posY + 0.5, mob.posZ + dz * 1.8);
+            boolean hitSolid = world.isBlockLoaded(ahead) && (!isPassable(world.getBlockState(ahead)) || !isPassable(world.getBlockState(ahead.up())));
+            if (hitSolid) {
+                totalDamage += ElementalRules.DMG_RIFT_WALL_SLAM;
+                mob.addPotionEffect(new PotionEffect(MobEffects.SLOWNESS, 40, 10, true, false));
+                world.spawnParticle(EnumParticleTypes.CRIT, mob.posX, mob.posY + 0.8, mob.posZ, 12, 0.5, 0.5, 0.5, 0.1);
+                playSound(world, mob.posX, mob.posY, mob.posZ, SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.HOSTILE, 0.5f, 1.3f);
+                st.reactions += 1;
+                sendMsg(player, "✦ 觸發反應：界躍撞牆！", TextFormatting.LIGHT_PURPLE);
+            } else {
+                mob.addVelocity(dx * 1.15, 0.35, dz * 1.15);
+                mob.velocityChanged = true;
+            }
+            // Apply combined damage once so hurtTime never swallows combo or wall-slam bonuses.
+            mob.attackEntityFrom(DamageSource.causeIndirectMagicDamage(player, player), totalDamage);
+        }
+    }
+
     public void tick(MinecraftServer server) {
         tickCounter += 1;
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
@@ -774,7 +888,23 @@ public class TacticalEngine1122 {
                 mob.addPotionEffect(new PotionEffect(MobEffects.MINING_FATIGUE, 25, 127, true, false));
             }
             if (ms.vineTicks > 0) ms.vineTicks -= 1;
-            if (ms.burnTicks <= 0 && ms.vineTicks <= 0 && ms.frostStacks <= 0) {
+            if (ms.riftPushedTicks > 0) {
+                ms.riftPushedTicks -= 1;
+                boolean arenaFall = arena.active && mob.dimension == arena.dimId && mob.posY < arena.originY - 1.5 && arena.mobIds.contains(mob.getUniqueID());
+                boolean openWorldFall = (ms.riftStartY - mob.posY) >= 3.0;
+                if (arenaFall || openWorldFall) {
+                    mob.attackEntityFrom(DamageSource.OUT_OF_WORLD, ElementalRules.DMG_RIFT_CHASM);
+                    ms.riftPushedTicks = 0;
+                    if (arena.ownerId != null) {
+                        EntityPlayerMP owner = server.getPlayerList().getPlayerByUUID(arena.ownerId);
+                        if (owner != null) {
+                            getPlayerState(owner).reactions += 1;
+                            sendMsg(owner, "✦ 觸發反應：界躍墜淵即殺！", TextFormatting.LIGHT_PURPLE);
+                        }
+                    }
+                }
+            }
+            if (ms.burnTicks <= 0 && ms.vineTicks <= 0 && ms.frostStacks <= 0 && ms.riftPushedTicks <= 0) {
                 mobIt.remove();
             }
         }

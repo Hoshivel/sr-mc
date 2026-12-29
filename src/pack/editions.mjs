@@ -1,7 +1,13 @@
 export const MOD_ID = "sr_mc";
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export const HOMEPAGE_URL = "https://sr.hoshivel.com/?utm_source=sr_mc";
 export const DEMO_URL = "https://demo.sr.hoshivel.com/?utm_source=sr_mc";
+export const CHAT_HOMEPAGE_URL = "https://sr.hoshivel.com/?utm_source=sr_mc&utm_medium=chat";
+export const CHAT_DEMO_URL = "https://demo.sr.hoshivel.com/?utm_source=sr_mc&utm_medium=chat";
+export const ABOUT_HOMEPAGE_URL = "https://sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about";
+export const ABOUT_DEMO_URL = "https://demo.sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about";
+export const SR_MINI_URL = "https://github.com/Hoshivel/sr-mini";
+export const SR_WALLPAPER_URL = "https://github.com/Hoshivel/sr-wallpaper";
 export const REPO_URL = "https://github.com/Hoshivel/sr-mc";
 export const ISSUES_URL = "https://github.com/Hoshivel/sr-mc/issues";
 
