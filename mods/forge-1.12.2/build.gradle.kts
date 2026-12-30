@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "0.3.0"
+version = "1.0.0"
 
 base {
-    archivesName.set("sr-mc-0.3.0-mc1.12.2-forge-mod")
+    archivesName.set("sr-mc-1.0.0-mc1.12.2-forge-mod")
 }
 
 java {
@@ -26,6 +26,9 @@ sourceSets {
     main {
         java {
             srcDir("../core/src/main/java")
+        }
+        resources {
+            srcDir("../core/src/main/resources")
         }
     }
 }
@@ -46,16 +49,35 @@ repositories {
     mavenCentral()
 }
 
+repositories.all {
+    if (this is MavenArtifactRepository) {
+        val u = url.toString()
+        if (u.contains("repo.maven.apache.org") || u.contains("repo1.maven.org")) {
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
 tasks.processResources {
-    from("../../LICENSE")
-    from("build/sr-assets")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from("build/sr-resources")
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-0.3.0-mc1.12.2-forge-mod")
+    archiveBaseName.set("sr-mc-1.0.0-mc1.12.2-forge-mod")
     archiveVersion.set("")
+    exclude("**/AutoCapture*.class")
+    from("../../LICENSE")
+}
+
+tasks.named<JavaExec>("runClient") {
+    args("--width", "1280", "--height", "720")
+    val capDir = System.getProperty("srmc.autoCaptureDir")
+    if (!capDir.isNullOrBlank()) {
+        systemProperty("srmc.autoCaptureDir", capDir)
+    }
 }

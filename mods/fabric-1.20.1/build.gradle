@@ -1,0 +1,95 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.20.2'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven {
+        name = "Google Maven Central Mirror"
+        url = "https://maven-central.storage-download.googleapis.com/maven2/"
+    }
+    maven {
+        name = "Fabric"
+        url = "https://maven.fabricmc.net/"
+    }
+}
+
+repositories.all { repo ->
+    if (repo instanceof MavenArtifactRepository && (repo.url.host == 'repo.maven.apache.org' || repo.url.host == 'repo1.maven.org')) {
+        repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        "sr_mc" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir '../core/src/main/java'
+            exclude '**/AstralIsoRenderer.java'
+            exclude '**/AstralSpriteSheet.java'
+            exclude '**/AstralPixelCanvas.java'
+            exclude '**/AstralSandboxApp.java'
+        }
+        resources {
+            srcDir 'build/sr-resources'
+        }
+    }
+    client {
+        java {
+            srcDir '../core/src/main/java'
+            include '**/com/hoshivel/srmc/fabric120/**'
+            include '**/AstralIsoRenderer.java'
+            include '**/AstralSpriteSheet.java'
+            include '**/AstralPixelCanvas.java'
+            include '**/AstralSandboxApp.java'
+        }
+        resources {
+            srcDir '../core/src/main/resources'
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 17
+    it.options.encoding = "UTF-8"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+jar {
+    from("../../LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}

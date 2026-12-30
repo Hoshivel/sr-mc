@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "0.3.0"
+version = "1.0.0"
 
 base {
-    archivesName.set("sr-mc-0.3.0-mc1.16.5-forge-mod")
+    archivesName.set("sr-mc-1.0.0-mc1.16.5-forge-mod")
 }
 
 java {
@@ -25,6 +25,9 @@ sourceSets {
         java {
             srcDir("../core/src/main/java")
         }
+        resources {
+            srcDir("../core/src/main/resources")
+        }
     }
 }
 
@@ -40,6 +43,15 @@ repositories {
     mavenCentral()
 }
 
+repositories.all {
+    if (this is MavenArtifactRepository) {
+        val u = url.toString()
+        if (u.contains("repo.maven.apache.org") || u.contains("repo1.maven.org")) {
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+    }
+}
+
 dependencies {
     minecraft("net.minecraftforge:forge:1.16.5-36.2.42")
 }
@@ -48,26 +60,23 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-val datapackZip = file("../../dist/sr-mc-0.3.0-mc1.16.5-datapack.zip")
-
 tasks.processResources {
-    inputs.file(datapackZip)
-    from(zipTree(datapackZip)) {
-        exclude("META-INF/**")
-    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from("build/sr-resources")
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-0.3.0-mc1.16.5-forge-mod")
+    archiveBaseName.set("sr-mc-1.0.0-mc1.16.5-forge-mod")
     archiveVersion.set("")
+    from("../../LICENSE")
     manifest {
         attributes(
             mapOf(
                 "Specification-Title" to "sr_mc",
                 "Specification-Vendor" to "Hoshivel",
-                "Specification-Version" to "0.3.0",
-                "Implementation-Title" to "Shattered Realms (sr-mc)",
-                "Implementation-Version" to "0.3.0",
+                "Specification-Version" to "1.0.0",
+                "Implementation-Title" to "Shattered Realms: Astral Sandbox",
+                "Implementation-Version" to "1.0.0",
                 "Implementation-Vendor" to "Hoshivel"
             )
         )

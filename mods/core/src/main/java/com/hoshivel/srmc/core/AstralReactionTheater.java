@@ -1,0 +1,89 @@
+package com.hoshivel.srmc.core;
+
+/**
+ * Mode 3: Animated 5x5 elemental reaction theater and official UTM portal cards.
+ */
+public final class AstralReactionTheater {
+    public static final class ReactionDemo {
+        public final String labelKey;
+        public final int baseTerrain;
+        public final int midTerrain;
+        public final int endTerrain;
+        public final int iconA;
+        public final int iconB;
+
+        public ReactionDemo(String labelKey, int baseTerrain, int midTerrain, int endTerrain, int iconA, int iconB) {
+            this.labelKey = labelKey;
+            this.baseTerrain = baseTerrain;
+            this.midTerrain = midTerrain;
+            this.endTerrain = endTerrain;
+            this.iconA = iconA;
+            this.iconB = iconB;
+        }
+    }
+
+    public static final class PortalCard {
+        public final String labelKey;
+        public final String url;
+        public final int accentArgb;
+        public final int iconX, iconY;
+
+        public PortalCard(String labelKey, String url, int accentArgb, int iconX, int iconY) {
+            this.labelKey = labelKey;
+            this.url = url;
+            this.accentArgb = accentArgb;
+            this.iconX = iconX;
+            this.iconY = iconY;
+        }
+    }
+
+    public static final ReactionDemo[] REACTIONS = {
+            new ReactionDemo("codex.r_melt", AstralWorldState.SNOW, AstralWorldState.FIRE, AstralWorldState.WATER, 0, 1),
+            new ReactionDemo("codex.r_steam", AstralWorldState.WATER, AstralWorldState.FIRE, AstralWorldState.STEAM, 0, 2),
+            new ReactionDemo("codex.r_wild", AstralWorldState.FOREST, AstralWorldState.FIRE, AstralWorldState.FIRE, 0, 6),
+            new ReactionDemo("codex.r_freeze", AstralWorldState.WATER, AstralWorldState.SNOW, AstralWorldState.ICE, 1, 2),
+            new ReactionDemo("codex.r_push", AstralWorldState.STONE, AstralWorldState.RUIN, AstralWorldState.VOID, 3, 5),
+    };
+
+    public static final PortalCard[] PORTALS = {
+            new PortalCard("portal.demo", SrConstants.URL_DEMO, 0xFF43CBE0, 8, 3),
+            new PortalCard("portal.site", SrConstants.URL_SITE, 0xFFE5C372, 9, 3),
+            new PortalCard("portal.repo", SrConstants.URL_REPO, 0xFF9D5EFF, 10, 3),
+            new PortalCard("portal.hub", SrConstants.URL_ECOSYSTEM, 0xFF64BD65, 15, 3),
+            new PortalCard("portal.issues", SrConstants.URL_ISSUES, 0xFFFF8C24, 14, 4),
+    };
+
+    public int activeReaction = 0;
+
+    public void selectReaction(int idx) {
+        if (idx >= 0 && idx < REACTIONS.length) {
+            activeReaction = idx;
+        }
+    }
+
+    public AstralWorldState buildStage(float timeSeconds) {
+        AstralWorldState s = new AstralWorldState();
+        ReactionDemo r = REACTIONS[activeReaction];
+        float phase = (timeSeconds % 3.6f) / 3.6f;
+        for (int y = 0; y < AstralWorldState.SIZE; y++) {
+            for (int x = 0; x < AstralWorldState.SIZE; x++) {
+                s.setFaction(x, y, AstralWorldState.FACTION_NONE);
+                if (x < 1 || y < 1 || x > 5 || y > 5) {
+                    s.setTerrain(x, y, AstralWorldState.VOID);
+                    s.setHeight(x, y, 0);
+                    continue;
+                }
+                int d = Math.abs(x - 3) + Math.abs(y - 3);
+                s.setHeight(x, y, d == 0 ? 2 : (d <= 2 ? 2 : 1));
+                if (phase < 0.35f) {
+                    s.setTerrain(x, y, r.baseTerrain);
+                } else if (phase < 0.65f) {
+                    s.setTerrain(x, y, d <= 1 ? r.midTerrain : r.baseTerrain);
+                } else {
+                    s.setTerrain(x, y, d <= 2 ? r.endTerrain : r.baseTerrain);
+                }
+            }
+        }
+        return s;
+    }
+}

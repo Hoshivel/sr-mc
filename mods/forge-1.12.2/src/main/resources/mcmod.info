@@ -1,12 +1,12 @@
 [
   {
     "modid": "sr_mc",
-    "name": "Shattered Realms",
-    "description": "Zero-setup elemental terrain tactics with 5 runes (incl. Rift knockback), wave blessings, Frostfire Crossing 3-wave arena, and standalone Shattered Astrolabe board GUI (press K or Mods -> Config). Demo: https://demo.sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about | sr-mini: https://github.com/Hoshivel/sr-mini | sr-wallpaper: https://github.com/Hoshivel/sr-wallpaper",
-    "version": "0.3.0",
+    "name": "Shattered Realms: Astral Sandbox",
+    "description": "Placeable Astral Sandbox Table with a floating 3D holographic diorama, Astral Astrolabe, Elemental Stylus, /sr command, and K hotkey launching the 2.5D Expedition, Constellation Map, God Sandbox, and Reaction Codex. Demo: https://demo.sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1",
+    "version": "1.0.0",
     "mcversion": "1.12.2",
-    "url": "https://sr.hoshivel.com/?utm_source=sr_mc&utm_medium=mod_about",
+    "url": "https://sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1",
     "authorList": ["Hoshivel"],
-    "logoFile": "pack.png"
+    "logoFile": "sr_mc_icon.png"
   }
 ]

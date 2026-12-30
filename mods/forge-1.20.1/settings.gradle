@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = "Forge Maven"
+            url = "https://maven.minecraftforge.net/"
+        }
+        maven {
+            name = "Google Maven Central Mirror"
+            url = "https://maven-central.storage-download.googleapis.com/maven2/"
+        }
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = "sr-mc-forge-1.20.1"

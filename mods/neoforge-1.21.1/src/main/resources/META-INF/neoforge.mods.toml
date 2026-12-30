@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="Apache-2.0"
+issueTrackerURL="https://github.com/Hoshivel/sr-mc/issues"
+
+[[mods]]
+modId="sr_mc"
+version="1.0.0"
+displayName="Shattered Realms: Astral Sandbox"
+displayURL="https://sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1"
+logoFile="assets/sr_mc/icon.png"
+authors="Hoshivel"
+description='''Custom-drawn 2.5D isometric tabletop tactics, god-mode ecosystem sandbox, floating 3D holographic table, and elemental reaction codex.'''
+
+[[dependencies.sr_mc]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.sr_mc]]
+    modId="minecraft"
+    type="required"
+    versionRange="[1.21.1,1.22)"
+    ordering="NONE"
+    side="BOTH"
