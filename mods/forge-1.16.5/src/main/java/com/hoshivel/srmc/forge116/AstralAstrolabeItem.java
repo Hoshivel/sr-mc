@@ -1,0 +1,35 @@
+package com.hoshivel.srmc.forge116;
+
+import com.hoshivel.srmc.core.AstralWorldState;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.network.PacketDistributor;
+
+/**
+ * Pocket celestial astrolabe that opens the full 2.5D Astral Sandbox anywhere.
+ */
+public class AstralAstrolabeItem extends Item {
+    public AstralAstrolabeItem(Item.Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public ActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!world.isClientSide && player instanceof ServerPlayerEntity) {
+            ServerPlayerEntity serverPlayer = (ServerPlayerEntity) player;
+            AstralWorldState state = new AstralWorldState();
+            SrMcMod.CHANNEL.send(
+                    PacketDistributor.PLAYER.with(() -> serverPlayer),
+                    new OpenSandboxPacket(false, BlockPos.ZERO, 0, state.encode())
+            );
+        }
+        return ActionResult.sidedSuccess(stack, world.isClientSide);
+    }
+}

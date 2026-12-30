@@ -1,16 +1,18 @@
 {
   "name": "sr-mc",
   "type": "module",
-  "version": "0.3.0",
-  "description": "Shattered Realms (碎界) for Minecraft Java Edition (1.7.10, 1.12.2, 1.16.5–26.4) — zero-setup elemental terrain tactics Data Packs, Multi-Loader Mod JARs, and legacy Forge Mods with standalone board mini-game.",
+  "version": "1.0.0",
+  "description": "Shattered Realms: Astral Sandbox (碎界星樞) for Minecraft Java Edition (26.3, 1.21.1, 1.20.1, 1.16.5, 1.12.2, 1.7.10) — bespoke pixel-art tabletop tactics, god-mode ecosystem sandbox, floating 3D holographic table, and reaction codex.",
   "license": "Apache-2.0",
   "private": true,
   "engines": {
     "node": ">=22.23.4"
   },
   "scripts": {
-    "build": "node scripts/build-packs.mjs && node scripts/test-packs.mjs",
-    "test": "node scripts/test-packs.mjs"
+    "assets": "node scripts/gen-assets.mjs && node scripts/stage-mod-resources.mjs",
+    "build": "node scripts/test-assets-and-sources.mjs && node scripts/stage-mod-resources.mjs",
+    "test": "node scripts/test-assets-and-sources.mjs",
+    "verify-jars": "node scripts/verify-mod-jars.mjs"
   },
   "dependencies": {},
   "devDependencies": {}

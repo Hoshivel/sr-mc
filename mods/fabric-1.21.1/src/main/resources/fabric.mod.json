@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "sr_mc",
+  "version": "${version}",
+  "name": "Shattered Realms: Astral Sandbox",
+  "description": "Custom-drawn 2.5D isometric tabletop tactics, god-mode ecosystem sandbox, floating 3D holographic table, and elemental reaction codex.",
+  "authors": [
+    "Hoshivel"
+  ],
+  "contact": {
+    "homepage": "https://sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1",
+    "sources": "https://github.com/Hoshivel/sr-mc",
+    "issues": "https://github.com/Hoshivel/sr-mc/issues"
+  },
+  "license": "Apache-2.0",
+  "icon": "assets/sr_mc/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.hoshivel.srmc.fabric121.SrMcMod"
+    ],
+    "client": [
+      "com.hoshivel.srmc.fabric121.SrMcClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
