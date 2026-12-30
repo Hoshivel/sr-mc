@@ -210,6 +210,39 @@ public final class SafeRestoreTracker<S> {
         return entries.remove(new PosKey(dimId, x, y, z));
     }
 
+    public interface RestoreHandler<S> {
+        /**
+         * Attempt to restore the entry in the world.
+         * Returns true if the target chunk is loaded and handled (safe to remove),
+         * or false to retain the entry until the chunk reloads.
+         */
+        boolean tryRestore(Entry<S> entry);
+    }
+
+    /**
+     * Restores and removes only arena-owned entries whose target chunks are currently loaded,
+     * keeping unloaded entries retained (active overlays first, then native ice/snow melts).
+     */
+    public int restoreLoadedArenaOwned(int arenaId, RestoreHandler<S> handler) {
+        int restored = 0;
+        restored += restoreMapByArenaId(entries, arenaId, handler);
+        restored += restoreMapByArenaId(nativeMelts, arenaId, handler);
+        return restored;
+    }
+
+    private int restoreMapByArenaId(Map<PosKey, Entry<S>> map, int arenaId, RestoreHandler<S> handler) {
+        int restored = 0;
+        Iterator<Map.Entry<PosKey, Entry<S>>> it = map.entrySet().iterator();
+        while (it.hasNext()) {
+            Entry<S> e = it.next().getValue();
+            if (e.arenaOwned && e.arenaId == arenaId && handler.tryRestore(e)) {
+                it.remove();
+                restored += 1;
+            }
+        }
+        return restored;
+    }
+
     /**
      * Drains all arena-owned entries belonging to the specified arenaId so callers can
      * restore temporary overlays (active entries first) before native ice/snow melts

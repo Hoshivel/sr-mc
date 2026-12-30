@@ -184,9 +184,7 @@ public class TacticalEngine1710 {
 
     private void restoreArenaMarkers(MinecraftServer server, int arenaId) {
         if (server == null || arenaId <= 0) return;
-        for (SafeRestoreTracker.Entry<SavedBlock> entry : tracker.drainArenaOwned(arenaId)) {
-            restoreEntry(server, entry);
-        }
+        tracker.restoreLoadedArenaOwned(arenaId, entry -> restoreEntry(server, entry));
     }
 
     public void onPlayerLogout(EntityPlayerMP player) {
@@ -1157,13 +1155,13 @@ public class TacticalEngine1710 {
         }
     }
 
-    private void restoreEntry(MinecraftServer server, SafeRestoreTracker.Entry<SavedBlock> entry) {
+    private boolean restoreEntry(MinecraftServer server, SafeRestoreTracker.Entry<SavedBlock> entry) {
         WorldServer world = server.worldServerForDimension(entry.pos.dimId);
-        if (world == null) return;
+        if (world == null) return false;
         int x = entry.pos.x;
         int y = entry.pos.y;
         int z = entry.pos.z;
-        if (!world.blockExists(x, y, z)) return;
+        if (!world.blockExists(x, y, z)) return false;
         Block curr = world.getBlock(x, y, z);
 
         if (entry.kind == SafeRestoreTracker.EntryKind.WALL && curr == Blocks.stonebrick) {
@@ -1185,6 +1183,7 @@ public class TacticalEngine1710 {
                 world.setBlock(x, y, z, entry.originalState.block, entry.originalState.meta, 3);
             }
         }
+        return true;
     }
 
     private boolean isWater(Block b) {

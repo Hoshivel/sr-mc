@@ -172,4 +172,35 @@ public class SafeRestoreTrackerTest {
         assertFalse(tracker.contains(0, 10, 88, 10, SafeRestoreTracker.EntryKind.WALL));
         assertFalse(tracker.contains(0, 10, 88, 10, SafeRestoreTracker.EntryKind.MELT_NATIVE));
     }
+
+    @Test
+    public void restoreLoadedArenaOwnedRetainsUnloadedEntriesAndOrdersActiveBeforeMelts() {
+        SafeRestoreTracker<String> tracker = new SafeRestoreTracker<String>();
+        // Loaded position (10, 88, 10): both active WALL and underlying MELT_NATIVE.
+        tracker.track(0, 10, 88, 10, SafeRestoreTracker.EntryKind.MELT_NATIVE, "ice", 180, true, 1, false, 0);
+        tracker.track(0, 10, 88, 10, SafeRestoreTracker.EntryKind.WALL, "water", 240, true, 1, false, 0);
+        // Unloaded position (40, 88, 10): both active WALL and underlying MELT_NATIVE must remain retained.
+        tracker.track(0, 40, 88, 10, SafeRestoreTracker.EntryKind.MELT_NATIVE, "packed_ice", 180, true, 1, false, 0);
+        tracker.track(0, 40, 88, 10, SafeRestoreTracker.EntryKind.WALL, "air", 240, true, 1, false, 0);
+        // Another arena (arenaId=2) at loaded position must remain untouched.
+        tracker.track(0, 500, 88, 500, SafeRestoreTracker.EntryKind.WALL, "air", 240, true, 2, false, 0);
+
+        final List<String> restored = new ArrayList<String>();
+        int count = tracker.restoreLoadedArenaOwned(1, entry -> {
+            if (entry.pos.x == 40) {
+                return false;
+            }
+            restored.add(entry.pos.x + ":" + entry.kind + ":" + entry.originalState);
+            return true;
+        });
+
+        assertEquals(2, count);
+        assertEquals("10:WALL:water", restored.get(0));
+        assertEquals("10:MELT_NATIVE:ice", restored.get(1));
+        assertFalse(tracker.contains(0, 10, 88, 10, SafeRestoreTracker.EntryKind.WALL));
+        assertFalse(tracker.contains(0, 10, 88, 10, SafeRestoreTracker.EntryKind.MELT_NATIVE));
+        assertTrue(tracker.contains(0, 40, 88, 10, SafeRestoreTracker.EntryKind.WALL));
+        assertTrue(tracker.contains(0, 40, 88, 10, SafeRestoreTracker.EntryKind.MELT_NATIVE));
+        assertTrue(tracker.contains(0, 500, 88, 500, SafeRestoreTracker.EntryKind.WALL));
+    }
 }
