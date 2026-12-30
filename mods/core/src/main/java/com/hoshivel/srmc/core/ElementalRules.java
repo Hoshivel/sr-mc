@@ -48,6 +48,8 @@ public final class ElementalRules {
     public static final int TIMER_ICE_TEMP = 200;
     public static final int TIMER_MELT_REFROZEN = 220;
     public static final int TIMER_WALL = 240;
+    public static final int TIMER_STEAM_WALLED = 250;
+    public static final int TIMER_MELT_WALLED = 260;
 
     public interface CoordPredicate {
         boolean test(int x, int y, int z);

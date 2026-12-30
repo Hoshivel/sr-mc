@@ -114,6 +114,9 @@ public final class ArenaSpec {
         // Central river channel.
         fills.add(new RegionFill(-2, -1, -10, 2, -1, 10, BlockKind.COARSE_DIRT));
         fills.add(new RegionFill(-2, 0, -10, 2, 0, 10, BlockKind.WATER));
+        // Solid stone retaining walls enclosing north and south river ends.
+        fills.add(new RegionFill(-2, -1, -11, 2, 0, -11, BlockKind.STONE_BRICKS));
+        fills.add(new RegionFill(-2, -1, 11, 2, 0, 11, BlockKind.STONE_BRICKS));
         // Wooden bridge.
         fills.add(new RegionFill(-3, 0, -1, 3, 0, 1, BlockKind.OAK_PLANKS));
         fills.add(new RegionFill(-2, 1, -2, 2, 1, -2, BlockKind.OAK_FENCE));
@@ -175,6 +178,21 @@ public final class ArenaSpec {
     }
 
     private ArenaSpec() {
+    }
+
+    public static boolean isInsideBounds(int originX, int originY, int originZ, int wx, int wy, int wz) {
+        return wx >= originX + MIN_X && wx <= originX + MAX_X
+            && wy >= originY + MIN_Y && wy <= originY + MAX_Y
+            && wz >= originZ + MIN_Z && wz <= originZ + MAX_Z;
+    }
+
+    public static boolean overlaps(int ax, int ay, int az, int bx, int by, int bz) {
+        int maxDx = MAX_X - MIN_X; // 22
+        int maxDy = MAX_Y - MIN_Y; // 13
+        int maxDz = MAX_Z - MIN_Z; // 22
+        return Math.abs(ax - bx) <= maxDx
+            && Math.abs(ay - by) <= maxDy
+            && Math.abs(az - bz) <= maxDz;
     }
 
     public static boolean areCornersLoaded(int originX, int originY, int originZ, BlockPredicate isLoaded) {

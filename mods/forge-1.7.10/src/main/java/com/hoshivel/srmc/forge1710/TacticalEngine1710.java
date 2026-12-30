@@ -59,6 +59,7 @@ public class TacticalEngine1710 {
         int reactions;
         int kills;
         boolean inArena;
+        int arenaId;
         int wave;
         int blessing;
         boolean blessingOfferReady;
@@ -81,31 +82,61 @@ public class TacticalEngine1710 {
     }
 
     private static final class ArenaState {
-        boolean active;
-        UUID ownerId;
-        int dimId;
-        int originX;
-        int originY;
-        int originZ;
+        final int arenaId;
+        final UUID ownerId;
+        final int dimId;
+        final int originX;
+        final int originY;
+        final int originZ;
         int prevMobCount;
         final Set<UUID> mobIds = new HashSet<UUID>();
+
+        ArenaState(int arenaId, UUID ownerId, int dimId, int originX, int originY, int originZ) {
+            this.arenaId = arenaId;
+            this.ownerId = ownerId;
+            this.dimId = dimId;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+        }
     }
 
     private final Map<UUID, PlayerState> players = new HashMap<UUID, PlayerState>();
     private final Map<UUID, MobStatus> mobStatuses = new HashMap<UUID, MobStatus>();
     private final SafeRestoreTracker<SavedBlock> tracker = new SafeRestoreTracker<SavedBlock>();
-    private final ArenaState arena = new ArenaState();
+    private final Map<Integer, ArenaState> arenas = new HashMap<Integer, ArenaState>();
+    private int nextArenaId = 1;
     private int hudTickCounter;
 
     public void reset() {
         players.clear();
         mobStatuses.clear();
         tracker.clear();
-        arena.active = false;
-        arena.ownerId = null;
-        arena.prevMobCount = 0;
-        arena.mobIds.clear();
+        arenas.clear();
+        nextArenaId = 1;
         hudTickCounter = 0;
+    }
+
+    private ArenaState getPlayerArena(PlayerState st) {
+        return st.arenaId > 0 ? arenas.get(st.arenaId) : null;
+    }
+
+    private ArenaState findOverlappingArena(int dimId, int ox, int oy, int oz) {
+        for (ArenaState a : arenas.values()) {
+            if (a.dimId == dimId && ArenaSpec.overlaps(a.originX, a.originY, a.originZ, ox, oy, oz)) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    private ArenaState findArenaByMob(UUID mobId) {
+        for (ArenaState a : arenas.values()) {
+            if (a.mobIds.contains(mobId)) {
+                return a;
+            }
+        }
+        return null;
     }
 
     private PlayerState getPlayerState(EntityPlayerMP player) {
@@ -140,43 +171,47 @@ public class TacticalEngine1710 {
             for (SafeRestoreTracker.Entry<SavedBlock> entry : tracker.drainAll()) {
                 restoreEntry(server, entry);
             }
-            if (arena.active) {
-                WorldServer arenaWorld = server.worldServerForDimension(arena.dimId);
+            for (ArenaState a : arenas.values()) {
+                WorldServer arenaWorld = server.worldServerForDimension(a.dimId);
                 if (arenaWorld != null) {
-                    clearArenaEntities(arenaWorld);
-                    clearArenaBlocks(arenaWorld);
+                    clearArenaEntities(arenaWorld, a);
+                    clearArenaBlocks(arenaWorld, a);
                 }
             }
         }
         reset();
     }
 
+    private void restoreArenaMarkers(MinecraftServer server, int arenaId) {
+        if (server == null || arenaId <= 0) return;
+        tracker.restoreLoadedArenaOwned(arenaId, entry -> restoreEntry(server, entry));
+    }
+
     public void onPlayerLogout(EntityPlayerMP player) {
         PlayerState st = getPlayerState(player);
-        if (st.inArena && player.getUniqueID().equals(arena.ownerId)) {
-            if (st.hasReturnPos && player.dimension == arena.dimId && player.dimension != st.returnDim) {
+        ArenaState a = getPlayerArena(st);
+        if (st.inArena && a != null && player.getUniqueID().equals(a.ownerId)) {
+            if (st.hasReturnPos && player.dimension == a.dimId && player.dimension != st.returnDim) {
                 // Keep arena island intact if player disconnected inside the arena after entering from another dim.
                 return;
             }
             MinecraftServer server = player.mcServer;
-            WorldServer arenaWorld = server != null ? server.worldServerForDimension(arena.dimId) : null;
+            WorldServer arenaWorld = server != null ? server.worldServerForDimension(a.dimId) : null;
+            restoreArenaMarkers(server, a.arenaId);
             if (arenaWorld != null) {
-                clearArenaEntities(arenaWorld);
-                tracker.clearArenaOwned(arena.dimId, arena.originX, arena.originY, arena.originZ, ArenaSpec.CLEANUP_RADIUS);
-                clearArenaBlocks(arenaWorld);
+                clearArenaEntities(arenaWorld, a);
+                clearArenaBlocks(arenaWorld, a);
             }
             if (st.hasReturnPos && player.dimension == st.returnDim) {
                 player.setPositionAndRotation(st.returnX, st.returnY, st.returnZ, st.returnYaw, st.returnPitch);
             }
             clearBlessing(player, st);
+            arenas.remove(a.arenaId);
             st.inArena = false;
+            st.arenaId = 0;
             st.wave = 0;
             st.victoryCountdown = 0;
             st.hasReturnPos = false;
-            arena.active = false;
-            arena.ownerId = null;
-            arena.prevMobCount = 0;
-            arena.mobIds.clear();
         }
     }
 
@@ -204,7 +239,8 @@ public class TacticalEngine1710 {
             return;
         }
         PlayerState st = getPlayerState(player);
-        if (!arena.active || !st.inArena || st.wave < 2 || !st.blessingOfferReady) {
+        ArenaState activeArena = getPlayerArena(st);
+        if (activeArena == null || !st.inArena || st.wave < 2 || !st.blessingOfferReady) {
             sendMsg(player, "⚠ 目前無可領取的波次祝福（需於浮島戰場第 2、3 波剛開始時選擇）。", EnumChatFormatting.YELLOW);
             return;
         }
@@ -251,21 +287,27 @@ public class TacticalEngine1710 {
     public void tryStartArena(EntityPlayerMP player) {
         PlayerState st = getPlayerState(player);
         WorldServer world = player.getServerForPlayer();
+        ArenaState existing = getPlayerArena(st);
 
-        if (arena.active) {
-            if (player.getUniqueID().equals(arena.ownerId) && st.inArena) {
-                WorldServer arenaWorld = player.mcServer.worldServerForDimension(arena.dimId);
-                if (arenaWorld == null || !areArenaCornersLoaded(arenaWorld, arena.originX, arena.originY, arena.originZ)) {
-                    sendMsg(player, "⚠ 浮島戰場建立失敗（區塊未完全載入），已取消傳送以免跌落。", EnumChatFormatting.YELLOW);
-                    return;
-                }
-                clearArenaEntities(arenaWorld);
-                tracker.clearArenaOwned(arena.dimId, arena.originX, arena.originY, arena.originZ, ArenaSpec.CLEANUP_RADIUS);
-                buildArena(arenaWorld, arena.originX, arena.originY, arena.originZ);
-                beginPlayerInArena(player, arenaWorld, st);
+        if (existing != null && st.inArena) {
+            WorldServer arenaWorld = player.mcServer.worldServerForDimension(existing.dimId);
+            if (arenaWorld == null || !areArenaCornersLoaded(arenaWorld, existing.originX, existing.originY, existing.originZ)) {
+                sendMsg(player, "⚠ 浮島戰場建立失敗（區塊未完全載入），已取消傳送以免跌落。", EnumChatFormatting.YELLOW);
                 return;
             }
-            ChatComponentText busy = new ChatComponentText("⚠ 目前已有另一場「霜焰斷橋」浮島戰場進行中，請等待結束後再開始（可先 ");
+            restoreArenaMarkers(player.mcServer, existing.arenaId);
+            clearArenaEntities(arenaWorld, existing);
+            buildArena(arenaWorld, existing.originX, existing.originY, existing.originZ);
+            beginPlayerInArena(player, arenaWorld, st, existing);
+            return;
+        }
+
+        int ox = MathHelper.floor_double(player.posX);
+        int oy = MathHelper.floor_double(player.posY) + ArenaSpec.ORIGIN_Y_OFFSET;
+        int oz = MathHelper.floor_double(player.posZ);
+
+        if (findOverlappingArena(player.dimension, ox, oy, oz) != null) {
+            ChatComponentText busy = new ChatComponentText("⚠ 目前此區域已有另一場「霜焰斷橋」浮島戰場進行中，請移至遠處或等待結束後再開始（可先 ");
             busy.getChatStyle().setColor(EnumChatFormatting.YELLOW);
             busy.appendSibling(CommandSr.makeCmdButton("[⚔ 領取5元素符印]", "/sr kit", EnumChatFormatting.AQUA, true, "在當前位置自由試用 5 枚元素符印"));
             ChatComponentText end = new ChatComponentText(" ）。");
@@ -274,10 +316,6 @@ public class TacticalEngine1710 {
             player.addChatMessage(busy);
             return;
         }
-
-        int ox = MathHelper.floor_double(player.posX);
-        int oy = MathHelper.floor_double(player.posY) + ArenaSpec.ORIGIN_Y_OFFSET;
-        int oz = MathHelper.floor_double(player.posZ);
 
         if (oy + ArenaSpec.MAX_Y >= world.getHeight() || oy + ArenaSpec.MIN_Y < 1) {
             sendMsg(player, "⚠ 上方空間不足（需要 23×14×23 淨空且高於地面 24 格），請移至空曠戶外後再輸入 /sr play！", EnumChatFormatting.YELLOW);
@@ -302,32 +340,28 @@ public class TacticalEngine1710 {
         st.returnDim = player.dimension;
         st.hasReturnPos = true;
 
-        arena.active = true;
-        arena.ownerId = player.getUniqueID();
-        arena.dimId = player.dimension;
-        arena.originX = ox;
-        arena.originY = oy;
-        arena.originZ = oz;
-        arena.mobIds.clear();
+        int id = nextArenaId++;
+        ArenaState newArena = new ArenaState(id, player.getUniqueID(), player.dimension, ox, oy, oz);
+        arenas.put(id, newArena);
 
         buildArena(world, ox, oy, oz);
         int lx = ox + ArenaSpec.LANDING_REL_X;
         int ly = oy + ArenaSpec.LANDING_REL_Y;
         int lz = oz + ArenaSpec.LANDING_REL_Z;
         if (world.getBlock(lx, ly, lz) != Blocks.wool || !world.isAirBlock(lx, ly + 1, lz)) {
-            clearArenaBlocks(world);
-            arena.active = false;
-            arena.ownerId = null;
+            clearArenaBlocks(world, newArena);
+            arenas.remove(id);
             st.hasReturnPos = false;
             sendMsg(player, "⚠ 浮島落腳點異常，已清除並取消傳送以免跌落。", EnumChatFormatting.YELLOW);
             return;
         }
 
-        beginPlayerInArena(player, world, st);
+        beginPlayerInArena(player, world, st, newArena);
     }
 
-    private void beginPlayerInArena(EntityPlayerMP player, WorldServer world, PlayerState st) {
+    private void beginPlayerInArena(EntityPlayerMP player, WorldServer world, PlayerState st, ArenaState a) {
         st.inArena = true;
+        st.arenaId = a.arenaId;
         st.reactions = 0;
         st.kills = 0;
         st.wave = 1;
@@ -336,17 +370,18 @@ public class TacticalEngine1710 {
         giveKit(player, false);
         player.addPotionEffect(new PotionEffect(Potion.heal.id, 1, 2, true));
         player.addPotionEffect(new PotionEffect(Potion.field_76443_y.id, 20, 5, true));
-        double tx = arena.originX + ArenaSpec.LANDING_REL_X + 0.5;
-        double ty = arena.originY + ArenaSpec.LANDING_REL_Y + 1.0;
-        double tz = arena.originZ + ArenaSpec.LANDING_REL_Z + 0.5;
+        double tx = a.originX + ArenaSpec.LANDING_REL_X + 0.5;
+        double ty = a.originY + ArenaSpec.LANDING_REL_Y + 1.0;
+        double tz = a.originZ + ArenaSpec.LANDING_REL_Z + 0.5;
         player.playerNetServerHandler.setPlayerLocation(tx, ty, tz, -90.0f, 0.0f);
         world.playSoundAtEntity(player, "mob.endermen.portal", 0.9f, 1.0f);
-        spawnWave(player, world, 1);
+        spawnWave(player, world, a, 1);
     }
 
     public void leaveArena(EntityPlayerMP player) {
         PlayerState st = getPlayerState(player);
-        if (!st.inArena) {
+        ArenaState a = getPlayerArena(st);
+        if (!st.inArena || a == null) {
             ChatComponentText idle = new ChatComponentText("你目前不在浮島戰場中。點擊 ");
             idle.getChatStyle().setColor(EnumChatFormatting.GRAY);
             idle.appendSibling(CommandSr.makeCmdButton("[▶ 立即試玩浮島戰場]", "/sr play", EnumChatFormatting.GREEN, true, "傳送至霜焰斷橋浮島戰場"));
@@ -357,11 +392,11 @@ public class TacticalEngine1710 {
             sendMsg(player, "⚠ 找不到返回座標，已保留浮島以免跌落。", EnumChatFormatting.YELLOW);
             return;
         }
-        WorldServer arenaWorld = player.mcServer.worldServerForDimension(arena.dimId);
+        WorldServer arenaWorld = player.mcServer.worldServerForDimension(a.dimId);
+        restoreArenaMarkers(player.mcServer, a.arenaId);
         if (arenaWorld != null) {
-            clearArenaEntities(arenaWorld);
-            tracker.clearArenaOwned(arena.dimId, arena.originX, arena.originY, arena.originZ, ArenaSpec.CLEANUP_RADIUS);
-            clearArenaBlocks(arenaWorld);
+            clearArenaEntities(arenaWorld, a);
+            clearArenaBlocks(arenaWorld, a);
         }
         if (player.dimension != st.returnDim) {
             WorldServer targetWorld = player.mcServer.worldServerForDimension(st.returnDim);
@@ -395,13 +430,12 @@ public class TacticalEngine1710 {
         }
         player.playerNetServerHandler.setPlayerLocation(st.returnX, st.returnY, st.returnZ, st.returnYaw, st.returnPitch);
         clearBlessing(player, st);
+        arenas.remove(a.arenaId);
         st.inArena = false;
+        st.arenaId = 0;
         st.wave = 0;
         st.victoryCountdown = 0;
         st.hasReturnPos = false;
-        arena.active = false;
-        arena.ownerId = null;
-        arena.mobIds.clear();
         player.worldObj.playSoundAtEntity(player, "mob.endermen.portal", 0.8f, 1.2f);
         sendMsg(player, "已清除浮島戰場並返回原位置。隨時輸入 /sr play 可再次開戰！", EnumChatFormatting.GRAY);
     }
@@ -461,13 +495,13 @@ public class TacticalEngine1710 {
         }
     }
 
-    private void clearArenaBlocks(WorldServer world) {
+    private void clearArenaBlocks(WorldServer world, ArenaState a) {
         for (int x = ArenaSpec.MIN_X; x <= ArenaSpec.MAX_X; x++) {
             for (int y = ArenaSpec.MIN_Y; y <= ArenaSpec.MAX_Y; y++) {
                 for (int z = ArenaSpec.MIN_Z; z <= ArenaSpec.MAX_Z; z++) {
-                    int wx = arena.originX + x;
-                    int wy = arena.originY + y;
-                    int wz = arena.originZ + z;
+                    int wx = a.originX + x;
+                    int wy = a.originY + y;
+                    int wz = a.originZ + z;
                     if (world.blockExists(wx, wy, wz)) {
                         world.setBlock(wx, wy, wz, Blocks.air, 0, 2);
                     }
@@ -486,85 +520,85 @@ public class TacticalEngine1710 {
         return null;
     }
 
-    private void clearArenaEntities(WorldServer world) {
-        for (UUID mobId : arena.mobIds) {
+    private void clearArenaEntities(WorldServer world, ArenaState a) {
+        for (UUID mobId : a.mobIds) {
             Entity e = findEntityByUuid(world, mobId);
             if (e != null) {
                 world.removeEntity(e);
             }
             mobStatuses.remove(mobId);
         }
-        arena.mobIds.clear();
+        a.mobIds.clear();
     }
 
-    private void spawnWave(EntityPlayerMP player, WorldServer world, int wave) {
+    private void spawnWave(EntityPlayerMP player, WorldServer world, ArenaState a, int wave) {
         PlayerState st = getPlayerState(player);
         st.wave = wave;
-        arena.mobIds.clear();
-        int ox = arena.originX;
-        int oy = arena.originY;
-        int oz = arena.originZ;
+        a.mobIds.clear();
+        int ox = a.originX;
+        int oy = a.originY;
+        int oz = a.originZ;
 
         if (wave == 1) {
             sendMsg(player, "=== 霜焰斷橋 · 第 1 波 ===", EnumChatFormatting.GOLD);
             sendMsg(player, "試試烈焰點燃草叢，或荊棘＋烈焰引爆", EnumChatFormatting.GRAY);
             world.playSoundAtEntity(player, "note.pling", 0.9f, 1.0f);
-            spawnZombie(world, ox + 4.5, oy + 1, oz - 2.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
-            spawnZombie(world, ox + 4.5, oy + 1, oz + 3.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
-            spawnZombie(world, ox + 3.5, oy + 1, oz + 0.5, EnumChatFormatting.GOLD + "橋頭前鋒", null);
-            spawnZombie(world, ox + 5.5, oy + 1, oz + 2.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
+            spawnZombie(world, a, ox + 4.5, oy + 1, oz - 2.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
+            spawnZombie(world, a, ox + 4.5, oy + 1, oz + 3.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
+            spawnZombie(world, a, ox + 3.5, oy + 1, oz + 0.5, EnumChatFormatting.GOLD + "橋頭前鋒", null);
+            spawnZombie(world, a, ox + 5.5, oy + 1, oz + 2.5, EnumChatFormatting.YELLOW + "草野劫掠者", null);
         } else if (wave == 2) {
             sendMsg(player, "=== 第 2 波 · 高地齊射 ===", EnumChatFormatting.AQUA);
             sendMsg(player, "築牆擋箭，或以寒霜冰封河道突擊高台", EnumChatFormatting.GRAY);
             st.blessingOfferReady = true;
             CommandSr.sendBlessingOffer(player);
             world.playSoundAtEntity(player, "note.pling", 0.9f, 1.25f);
-            spawnSkeleton(world, ox + 8.5, oy + 3, oz - 3.5, EnumChatFormatting.AQUA + "高台射手", 0);
-            spawnSkeleton(world, ox + 8.5, oy + 3, oz + 4.5, EnumChatFormatting.AQUA + "高台射手", 0);
-            spawnZombie(world, ox + 3.5, oy + 1, oz - 4.5, EnumChatFormatting.GOLD + "渡河先鋒", null);
-            spawnZombie(world, ox + 3.5, oy + 1, oz + 5.5, EnumChatFormatting.GOLD + "渡河先鋒", null);
-            spawnZombie(world, ox + 4.5, oy + 1, oz + 0.5, EnumChatFormatting.GOLD + "碎橋重卒", null);
+            spawnSkeleton(world, a, ox + 8.5, oy + 3, oz - 3.5, EnumChatFormatting.AQUA + "高台射手", 0);
+            spawnSkeleton(world, a, ox + 8.5, oy + 3, oz + 4.5, EnumChatFormatting.AQUA + "高台射手", 0);
+            spawnZombie(world, a, ox + 3.5, oy + 1, oz - 4.5, EnumChatFormatting.GOLD + "渡河先鋒", null);
+            spawnZombie(world, a, ox + 3.5, oy + 1, oz + 5.5, EnumChatFormatting.GOLD + "渡河先鋒", null);
+            spawnZombie(world, a, ox + 4.5, oy + 1, oz + 0.5, EnumChatFormatting.GOLD + "碎橋重卒", null);
         } else if (wave == 3) {
             sendMsg(player, "=== 第 3 波 · 暗影追獵者 ===", EnumChatFormatting.LIGHT_PURPLE);
             sendMsg(player, "活用元素反應擊破精英與護衛", EnumChatFormatting.GRAY);
             st.blessingOfferReady = true;
             CommandSr.sendBlessingOffer(player);
             world.playSoundAtEntity(player, "mob.wither.spawn", 0.65f, 1.15f);
-            spawnBoss(world, ox + 8.5, oy + 3, oz + 0.5);
-            spawnSkeleton(world, ox + 7.5, oy + 3, oz - 3.5, EnumChatFormatting.AQUA + "霜衛", 0);
-            spawnSkeleton(world, ox + 7.5, oy + 3, oz + 4.5, EnumChatFormatting.AQUA + "霜衛", 0);
-            spawnZombie(world, ox + 4.5, oy + 1, oz + 0.5, EnumChatFormatting.RED + "焰衛", Items.stone_sword);
+            spawnBoss(world, a, ox + 8.5, oy + 3, oz + 0.5);
+            spawnSkeleton(world, a, ox + 7.5, oy + 3, oz - 3.5, EnumChatFormatting.AQUA + "霜衛", 0);
+            spawnSkeleton(world, a, ox + 7.5, oy + 3, oz + 4.5, EnumChatFormatting.AQUA + "霜衛", 0);
+            spawnZombie(world, a, ox + 4.5, oy + 1, oz + 0.5, EnumChatFormatting.RED + "焰衛", Items.stone_sword);
         }
-        arena.prevMobCount = arena.mobIds.size();
+        a.prevMobCount = a.mobIds.size();
     }
 
-    private void registerMob(EntityLiving mob, String name) {
+    private void registerMob(ArenaState a, EntityLiving mob, String name) {
         mob.setCustomNameTag(name);
         mob.setAlwaysRenderNameTag(true);
         mob.func_110163_bv(); // enablePersistence in 1.7.10
-        arena.mobIds.add(mob.getUniqueID());
+        a.mobIds.add(mob.getUniqueID());
     }
 
-    private void spawnZombie(WorldServer world, double x, double y, double z, String name, Item weapon) {
+    private void spawnZombie(WorldServer world, ArenaState a, double x, double y, double z, String name, Item weapon) {
         EntityZombie mob = new EntityZombie(world);
         mob.setPosition(x, y, z);
         if (weapon != null) mob.setCurrentItemOrArmor(0, new ItemStack(weapon));
         mob.setCurrentItemOrArmor(4, new ItemStack(Items.leather_helmet)); // Prevent daytime burning
-        registerMob(mob, name);
+        registerMob(a, mob, name);
         world.spawnEntityInWorld(mob);
     }
 
-    private void spawnSkeleton(WorldServer world, double x, double y, double z, String name, int skeletonType) {
+    private void spawnSkeleton(WorldServer world, ArenaState a, double x, double y, double z, String name, int skeletonType) {
         EntitySkeleton mob = new EntitySkeleton(world);
         mob.setSkeletonType(skeletonType);
         mob.setPosition(x, y, z);
         mob.setCurrentItemOrArmor(0, new ItemStack(Items.bow));
         mob.setCurrentItemOrArmor(4, new ItemStack(Items.iron_helmet));
-        registerMob(mob, name);
+        registerMob(a, mob, name);
         world.spawnEntityInWorld(mob);
     }
 
-    private void spawnBoss(WorldServer world, double x, double y, double z) {
+    private void spawnBoss(WorldServer world, ArenaState a, double x, double y, double z) {
         EntitySkeleton boss = new EntitySkeleton(world);
         boss.setSkeletonType(1); // Wither Skeleton in 1.7.10
         boss.setPosition(x, y, z);
@@ -572,7 +606,7 @@ public class TacticalEngine1710 {
         boss.setCurrentItemOrArmor(4, new ItemStack(Items.golden_helmet));
         boss.setCurrentItemOrArmor(3, new ItemStack(Items.chainmail_chestplate));
         boss.addPotionEffect(new PotionEffect(Potion.resistance.id, 2400, 0, true));
-        registerMob(boss, EnumChatFormatting.LIGHT_PURPLE + EnumChatFormatting.BOLD.toString() + "暗影追獵者");
+        registerMob(a, boss, EnumChatFormatting.LIGHT_PURPLE + EnumChatFormatting.BOLD.toString() + "暗影追獵者");
         world.spawnEntityInWorld(boss);
     }
 
@@ -583,24 +617,26 @@ public class TacticalEngine1710 {
         }
         st.cooldown = ElementalRules.effectiveCooldown(SrConstants.runeCooldownTicks(runeId), st.blessing);
         WorldServer world = player.getServerForPlayer();
+        ArenaState ownerArena = getPlayerArena(st);
         boolean trackSafe = st.inArena || st.safeMode;
-        boolean arenaOwned = st.inArena;
+        boolean arenaOwned = st.inArena && ownerArena != null;
+        int arenaId = arenaOwned ? ownerArena.arenaId : 0;
 
         if (SrConstants.RUNE_FLAME.equals(runeId)) {
             world.playSoundAtEntity(player, "mob.ghast.fireball", 0.7f, 1.1f);
             Vec3 hit = raycast(world, player, ElementalRules.MAX_RANGE_FLAME, "flame", true, false);
-            impactFlame(world, player, st, hit, trackSafe, arenaOwned);
+            impactFlame(world, player, st, hit, trackSafe, arenaOwned, arenaId);
         } else if (SrConstants.RUNE_FROST.equals(runeId)) {
             world.playSoundAtEntity(player, "dig.snow", 0.9f, 1.2f);
             Vec3 hit = raycast(world, player, ElementalRules.MAX_RANGE_FROST, "snowshovel", true, true);
-            impactFrost(world, player, st, hit, trackSafe, arenaOwned);
+            impactFrost(world, player, st, hit, trackSafe, arenaOwned, arenaId);
         } else if (SrConstants.RUNE_WALL.equals(runeId)) {
             Vec3 hit = raycast(world, player, ElementalRules.MAX_RANGE_WALL, "crit", false, false);
-            impactWall(world, player, hit, trackSafe, arenaOwned);
+            impactWall(world, player, hit, trackSafe, arenaOwned, ownerArena);
         } else if (SrConstants.RUNE_VINE.equals(runeId)) {
             world.playSoundAtEntity(player, "dig.grass", 0.9f, 0.9f);
             Vec3 hit = raycast(world, player, ElementalRules.MAX_RANGE_VINE, "happyVillager", false, false);
-            impactVine(world, player, hit, trackSafe, arenaOwned);
+            impactVine(world, player, hit, trackSafe, arenaOwned, arenaId);
         } else if (SrConstants.RUNE_RIFT.equals(runeId)) {
             world.playSoundAtEntity(player, "random.explode", 0.55f, 1.5f);
             Vec3 hit = raycast(world, player, ElementalRules.MAX_RANGE_RIFT, "cloud", false, false);
@@ -637,7 +673,7 @@ public class TacticalEngine1710 {
     }
 
     @SuppressWarnings("unchecked")
-    private void impactFlame(WorldServer world, EntityPlayerMP player, PlayerState st, Vec3 hit, boolean trackSafe, boolean arenaOwned) {
+    private void impactFlame(WorldServer world, EntityPlayerMP player, PlayerState st, Vec3 hit, boolean trackSafe, boolean arenaOwned, int arenaId) {
         spawnParticle(world, "flame", hit.xCoord, hit.yCoord + 0.2, hit.zCoord, 24, 0.7f, 0.4f, 0.7f, 0.06f);
         spawnParticle(world, "smoke", hit.xCoord, hit.yCoord + 0.3, hit.zCoord, 12, 0.5f, 0.3f, 0.5f, 0.04f);
 
@@ -673,20 +709,20 @@ public class TacticalEngine1710 {
         int cz = MathHelper.floor_double(hit.zCoord);
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                handleFlameTile(world, st, cx + dx, cy, cz + dz, trackSafe, arenaOwned);
-                handleFlameTile(world, st, cx + dx, cy + 1, cz + dz, trackSafe, arenaOwned);
+                handleFlameTile(world, st, cx + dx, cy, cz + dz, trackSafe, arenaOwned, arenaId);
+                handleFlameTile(world, st, cx + dx, cy + 1, cz + dz, trackSafe, arenaOwned, arenaId);
             }
         }
-        igniteAt(world, MathHelper.floor_double(hit.xCoord), MathHelper.floor_double(hit.yCoord), MathHelper.floor_double(hit.zCoord), trackSafe, arenaOwned, 0);
+        igniteAt(world, MathHelper.floor_double(hit.xCoord), MathHelper.floor_double(hit.yCoord), MathHelper.floor_double(hit.zCoord), trackSafe, arenaOwned, arenaId, 0);
     }
 
-    private void handleFlameTile(WorldServer world, PlayerState st, int x, int y, int z, boolean trackSafe, boolean arenaOwned) {
+    private void handleFlameTile(WorldServer world, PlayerState st, int x, int y, int z, boolean trackSafe, boolean arenaOwned, int arenaId) {
         if (!world.blockExists(x, y, z)) return;
         Block b = world.getBlock(x, y, z);
         int meta = world.getBlockMetadata(x, y, z);
         int dim = world.provider.dimensionId;
         if (isWater(b)) {
-            tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.STEAM, new SavedBlock(b, meta), ElementalRules.TIMER_STEAM, arenaOwned, !trackSafe, 0);
+            tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.STEAM, new SavedBlock(b, meta), ElementalRules.TIMER_STEAM, arenaOwned, arenaId, !trackSafe, 0);
             world.setBlock(x, y, z, Blocks.air, 0, 3);
             spawnParticle(world, "cloud", x + 0.5, y + 0.5, z + 0.5, 10, 0.45f, 0.45f, 0.45f, 0.03f);
             world.playSoundEffect(x + 0.5, y + 0.5, z + 0.5, "random.fizz", 0.7f, 1.2f);
@@ -696,17 +732,17 @@ public class TacticalEngine1710 {
             if (wasTempIce) {
                 tracker.remove(dim, x, y, z);
             } else if (trackSafe) {
-                tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.MELT_NATIVE, new SavedBlock(b, meta), ElementalRules.TIMER_MELT, arenaOwned, false, 0);
+                tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.MELT_NATIVE, new SavedBlock(b, meta), ElementalRules.TIMER_MELT, arenaOwned, arenaId, false, 0);
             }
             world.setBlock(x, y, z, Blocks.water, 0, 3);
             spawnParticle(world, "splash", x + 0.5, y + 0.6, z + 0.5, 10, 0.35f, 0.25f, 0.35f, 0.04f);
             st.reactions += 1;
         } else if (isFlammable(b)) {
-            igniteAt(world, x, y, z, trackSafe, arenaOwned, 0);
+            igniteAt(world, x, y, z, trackSafe, arenaOwned, arenaId, 0);
         }
     }
 
-    private void igniteAt(WorldServer world, int x, int y, int z, boolean trackSafe, boolean arenaOwned, int ring) {
+    private void igniteAt(WorldServer world, int x, int y, int z, boolean trackSafe, boolean arenaOwned, int arenaId, int ring) {
         if (!world.blockExists(x, y, z)) return;
         int dim = world.provider.dimensionId;
         if (tracker.contains(dim, x, y, z, SafeRestoreTracker.EntryKind.FIRE)) return;
@@ -717,12 +753,12 @@ public class TacticalEngine1710 {
         boolean overVine = tracker.contains(dim, x, y, z, SafeRestoreTracker.EntryKind.VINE);
         SavedBlock orig = overVine ? new SavedBlock(Blocks.air, 0) : new SavedBlock(b, meta);
         int ticks = ring == 0 ? ElementalRules.TIMER_FIRE_SEED : ElementalRules.TIMER_FIRE_CHILD;
-        tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.FIRE, orig, ticks, arenaOwned, !trackSafe, ring);
+        tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.FIRE, orig, ticks, arenaOwned, arenaId, !trackSafe, ring);
         world.setBlock(x, y, z, Blocks.fire, 0, 3);
     }
 
     @SuppressWarnings("unchecked")
-    private void impactFrost(WorldServer world, EntityPlayerMP player, PlayerState st, Vec3 hit, boolean trackSafe, boolean arenaOwned) {
+    private void impactFrost(WorldServer world, EntityPlayerMP player, PlayerState st, Vec3 hit, boolean trackSafe, boolean arenaOwned, int arenaId) {
         spawnParticle(world, "snowshovel", hit.xCoord, hit.yCoord + 0.2, hit.zCoord, 28, 0.9f, 0.4f, 0.9f, 0.04f);
         world.playSoundEffect(hit.xCoord, hit.yCoord, hit.zCoord, "dig.glass", 0.9f, 1.3f);
 
@@ -764,13 +800,13 @@ public class TacticalEngine1710 {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 boolean isCenter = dx == 0 && dz == 0;
-                handleFrostTile(world, st, cx + dx, cy, cz + dz, isCenter, trackSafe, arenaOwned);
-                handleFrostTile(world, st, cx + dx, cy + 1, cz + dz, isCenter, trackSafe, arenaOwned);
+                handleFrostTile(world, st, cx + dx, cy, cz + dz, isCenter, trackSafe, arenaOwned, arenaId);
+                handleFrostTile(world, st, cx + dx, cy + 1, cz + dz, isCenter, trackSafe, arenaOwned, arenaId);
             }
         }
     }
 
-    private void handleFrostTile(WorldServer world, PlayerState st, int x, int y, int z, boolean isCenter, boolean trackSafe, boolean arenaOwned) {
+    private void handleFrostTile(WorldServer world, PlayerState st, int x, int y, int z, boolean isCenter, boolean trackSafe, boolean arenaOwned, int arenaId) {
         if (!world.blockExists(x, y, z)) return;
         int dim = world.provider.dimensionId;
         Block b = world.getBlock(x, y, z);
@@ -778,7 +814,7 @@ public class TacticalEngine1710 {
             world.setBlock(x, y, z, Blocks.packed_ice, 0, 3);
             if (isCenter) st.reactions += 1;
             if (trackSafe) {
-                tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.ICE_TEMP, new SavedBlock(Blocks.water, 0), ElementalRules.TIMER_ICE_TEMP, arenaOwned, false, 0);
+                tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.ICE_TEMP, new SavedBlock(Blocks.water, 0), ElementalRules.TIMER_ICE_TEMP, arenaOwned, arenaId, false, 0);
             }
         } else if (b == Blocks.fire) {
             SafeRestoreTracker.Entry<SavedBlock> fireEntry = tracker.remove(dim, x, y, z);
@@ -793,32 +829,36 @@ public class TacticalEngine1710 {
         }
     }
 
-    private void impactWall(WorldServer world, EntityPlayerMP player, Vec3 hit, boolean trackSafe, boolean arenaOwned) {
+    private void impactWall(WorldServer world, EntityPlayerMP player, Vec3 hit, boolean trackSafe, boolean arenaOwned, ArenaState ownerArena) {
         world.playSoundEffect(hit.xCoord, hit.yCoord, hit.zCoord, "dig.stone", 1.0f, 0.85f);
         spawnParticle(world, "cloud", hit.xCoord, hit.yCoord + 1.0, hit.zCoord, 14, 1.0f, 0.8f, 1.0f, 0.03f);
         int bx = MathHelper.floor_double(hit.xCoord);
         int by = MathHelper.floor_double(hit.yCoord + 0.2);
         int bz = MathHelper.floor_double(hit.zCoord);
         int dim = world.provider.dimensionId;
+        int arenaId = arenaOwned && ownerArena != null ? ownerArena.arenaId : 0;
         for (ElementalRules.BlockCoord off : ElementalRules.buildWallOffsets(player.rotationYaw)) {
             int x = bx + off.x;
             int y = by + off.y;
             int z = bz + off.z;
             if (!world.blockExists(x, y, z)) continue;
+            if (arenaOwned && ownerArena != null && !ArenaSpec.isInsideBounds(ownerArena.originX, ownerArena.originY, ownerArena.originZ, x, y, z)) {
+                continue;
+            }
             if (tracker.contains(dim, x, y, z, SafeRestoreTracker.EntryKind.WALL)) continue;
             Block curr = world.getBlock(x, y, z);
             int meta = world.getBlockMetadata(x, y, z);
             if (curr == Blocks.air || isWater(curr)) {
                 world.setBlock(x, y, z, Blocks.stonebrick, 0, 3);
                 if (trackSafe) {
-                    tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.WALL, new SavedBlock(curr, meta), ElementalRules.TIMER_WALL, arenaOwned, false, 0);
+                    tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.WALL, new SavedBlock(curr, meta), ElementalRules.TIMER_WALL, arenaOwned, arenaId, false, 0);
                 }
             }
         }
     }
 
     @SuppressWarnings("unchecked")
-    private void impactVine(WorldServer world, EntityPlayerMP player, Vec3 hit, boolean trackSafe, boolean arenaOwned) {
+    private void impactVine(WorldServer world, EntityPlayerMP player, Vec3 hit, boolean trackSafe, boolean arenaOwned, int arenaId) {
         world.playSoundEffect(hit.xCoord, hit.yCoord, hit.zCoord, "dig.grass", 1.0f, 0.8f);
         spawnParticle(world, "happyVillager", hit.xCoord, hit.yCoord + 0.2, hit.zCoord, 22, 0.9f, 0.3f, 0.9f, 0.02f);
 
@@ -842,18 +882,18 @@ public class TacticalEngine1710 {
                 int z = cz + dz;
                 if (!world.blockExists(x, cy, z)) continue;
                 if (world.isAirBlock(x, cy, z) && !isPassable(world.getBlock(x, cy - 1, z)) && !isWater(world.getBlock(x, cy - 1, z))) {
-                    placeVineTile(world, dim, x, cy, z, trackSafe, arenaOwned);
+                    placeVineTile(world, dim, x, cy, z, trackSafe, arenaOwned, arenaId);
                 } else if (world.isAirBlock(x, cy + 1, z) && !isPassable(world.getBlock(x, cy, z)) && !isWater(world.getBlock(x, cy, z))) {
-                    placeVineTile(world, dim, x, cy + 1, z, trackSafe, arenaOwned);
+                    placeVineTile(world, dim, x, cy + 1, z, trackSafe, arenaOwned, arenaId);
                 }
             }
         }
     }
 
-    private void placeVineTile(WorldServer world, int dim, int x, int y, int z, boolean trackSafe, boolean arenaOwned) {
+    private void placeVineTile(WorldServer world, int dim, int x, int y, int z, boolean trackSafe, boolean arenaOwned, int arenaId) {
         if (tracker.contains(dim, x, y, z, SafeRestoreTracker.EntryKind.VINE)) return;
         world.setBlock(x, y, z, Blocks.carpet, 13, 3);
-        tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.VINE, new SavedBlock(Blocks.air, 0), ElementalRules.TIMER_VINE, arenaOwned, !trackSafe, 0);
+        tracker.track(dim, x, y, z, SafeRestoreTracker.EntryKind.VINE, new SavedBlock(Blocks.air, 0), ElementalRules.TIMER_VINE, arenaOwned, arenaId, !trackSafe, 0);
     }
 
     @SuppressWarnings("unchecked")
@@ -894,7 +934,8 @@ public class TacticalEngine1710 {
             int by = MathHelper.floor_double(mob.posY + 0.5);
             int bz = MathHelper.floor_double(tz);
             boolean hitSolid = world.blockExists(bx, by, bz) && (!isPassable(world.getBlock(bx, by, bz)) || !isPassable(world.getBlock(bx, by + 1, bz)));
-            boolean hitArenaBorder = st.inArena && (tx < arena.originX - 9.8 || tx > arena.originX + 10.8 || tz < arena.originZ - 9.8 || tz > arena.originZ + 10.8);
+            ArenaState ownerArena = getPlayerArena(st);
+            boolean hitArenaBorder = ownerArena != null && (tx < ownerArena.originX - 9.8 || tx > ownerArena.originX + 10.8 || tz < ownerArena.originZ - 9.8 || tz > ownerArena.originZ + 10.8);
             if (hitSolid || hitArenaBorder) {
                 totalDamage += ElementalRules.DMG_RIFT_WALL_SLAM;
                 mob.addPotionEffect(new PotionEffect(Potion.moveSlowdown.id, 40, 10, true));
@@ -920,15 +961,16 @@ public class TacticalEngine1710 {
             if (st.cooldown > 0) st.cooldown -= 1;
 
             // Soft perimeter clamp inside the 1.7.10 floating island (no Barrier block in 1.7.10).
-            if (st.inArena && player.dimension == arena.dimId) {
-                double minX = arena.originX - 9.8;
-                double maxX = arena.originX + 10.8;
-                double minZ = arena.originZ - 9.8;
-                double maxZ = arena.originZ + 10.8;
-                if (player.posX < minX || player.posX > maxX || player.posZ < minZ || player.posZ > maxZ || player.posY < arena.originY - 2.0) {
-                    double tx = arena.originX + ArenaSpec.LANDING_REL_X + 0.5;
-                    double ty = arena.originY + ArenaSpec.LANDING_REL_Y + 1.0;
-                    double tz = arena.originZ + ArenaSpec.LANDING_REL_Z + 0.5;
+            ArenaState playerArena = getPlayerArena(st);
+            if (st.inArena && playerArena != null && player.dimension == playerArena.dimId) {
+                double minX = playerArena.originX - 9.8;
+                double maxX = playerArena.originX + 10.8;
+                double minZ = playerArena.originZ - 9.8;
+                double maxZ = playerArena.originZ + 10.8;
+                if (player.posX < minX || player.posX > maxX || player.posZ < minZ || player.posZ > maxZ || player.posY < playerArena.originY - 2.0) {
+                    double tx = playerArena.originX + ArenaSpec.LANDING_REL_X + 0.5;
+                    double ty = playerArena.originY + ArenaSpec.LANDING_REL_Y + 1.0;
+                    double tz = playerArena.originZ + ArenaSpec.LANDING_REL_Z + 0.5;
                     player.playerNetServerHandler.setPlayerLocation(tx, ty, tz, player.rotationYaw, player.rotationPitch);
                 }
                 if (hudTickCounter % 40 == 0) {
@@ -968,15 +1010,16 @@ public class TacticalEngine1710 {
             if (ms.vineTicks > 0) ms.vineTicks -= 1;
             if (ms.riftPushedTicks > 0) {
                 ms.riftPushedTicks -= 1;
-                boolean arenaFall = arena.active && found.dimension == arena.dimId && found.posY < arena.originY - 1.5 && arena.mobIds.contains(found.getUniqueID());
+                ArenaState mobArena = findArenaByMob(found.getUniqueID());
+                boolean arenaFall = mobArena != null && found.dimension == mobArena.dimId && found.posY < mobArena.originY - 1.5;
                 boolean openWorldFall = (ms.riftStartY - found.posY) >= 3.0;
                 if (arenaFall || openWorldFall) {
                     found.attackEntityFrom(DamageSource.outOfWorld, ElementalRules.DMG_RIFT_CHASM);
                     ms.riftPushedTicks = 0;
-                    if (arena.ownerId != null) {
+                    if (mobArena != null && mobArena.ownerId != null) {
                         for (Object po : server.getConfigurationManager().playerEntityList) {
                             EntityPlayerMP p = (EntityPlayerMP) po;
-                            if (arena.ownerId.equals(p.getUniqueID())) {
+                            if (mobArena.ownerId.equals(p.getUniqueID())) {
                                 getPlayerState(p).reactions += 1;
                                 sendMsg(p, "✦ 觸發反應：界躍墜淵即殺！", EnumChatFormatting.LIGHT_PURPLE);
                                 break;
@@ -1040,7 +1083,7 @@ public class TacticalEngine1710 {
                 if (world == null) return;
                 for (ElementalRules.BlockCoord n : ElementalRules.getAdjacentSpreadNeighbors(entry.pos.x, entry.pos.y, entry.pos.z, entry.fireRing + 1)) {
                     if (world.blockExists(n.x, n.y, n.z) && isFlammable(world.getBlock(n.x, n.y, n.z))) {
-                        igniteAt(world, n.x, n.y, n.z, !entry.persistOpen, entry.arenaOwned, n.ring);
+                        igniteAt(world, n.x, n.y, n.z, !entry.persistOpen, entry.arenaOwned, entry.arenaId, n.ring);
                     }
                 }
             }
@@ -1051,36 +1094,38 @@ public class TacticalEngine1710 {
             }
         });
 
-        // Tick arena wave progression and victory auto-return.
-        if (arena.active && arena.ownerId != null) {
+        // Tick each active arena independently (wave progression and victory auto-return).
+        List<ArenaState> snapshot = new java.util.ArrayList<ArenaState>(arenas.values());
+        for (ArenaState a : snapshot) {
+            if (!arenas.containsKey(a.arenaId)) continue;
             EntityPlayerMP owner = null;
             for (Object obj : server.getConfigurationManager().playerEntityList) {
                 EntityPlayerMP p = (EntityPlayerMP) obj;
-                if (arena.ownerId.equals(p.getUniqueID())) {
+                if (a.ownerId.equals(p.getUniqueID())) {
                     owner = p;
                     break;
                 }
             }
-            if (owner == null) return;
+            if (owner == null) continue;
             PlayerState st = getPlayerState(owner);
-            WorldServer arenaWorld = server.worldServerForDimension(arena.dimId);
-            if (arenaWorld == null) return;
+            WorldServer arenaWorld = server.worldServerForDimension(a.dimId);
+            if (arenaWorld == null) continue;
 
-            if (st.inArena && st.wave >= 1 && st.wave <= 3) {
+            if (st.inArena && st.arenaId == a.arenaId && st.wave >= 1 && st.wave <= 3) {
                 int alive = 0;
-                for (UUID mobId : arena.mobIds) {
+                for (UUID mobId : a.mobIds) {
                     Entity m = findEntityByUuid(arenaWorld, mobId);
                     if (m != null && !m.isDead) alive += 1;
                 }
-                if (alive < arena.prevMobCount) {
-                    st.kills += (arena.prevMobCount - alive);
-                    arena.prevMobCount = alive;
+                if (alive < a.prevMobCount) {
+                    st.kills += (a.prevMobCount - alive);
+                    a.prevMobCount = alive;
                 }
                 if (alive == 0) {
                     if (st.wave == 1) {
-                        spawnWave(owner, arenaWorld, 2);
+                        spawnWave(owner, arenaWorld, a, 2);
                     } else if (st.wave == 2) {
-                        spawnWave(owner, arenaWorld, 3);
+                        spawnWave(owner, arenaWorld, a, 3);
                     } else if (st.wave == 3) {
                         st.wave = 4;
                         st.victoryCountdown = SrConstants.VICTORY_RETURN_TICKS;
@@ -1089,7 +1134,7 @@ public class TacticalEngine1710 {
                         CommandSr.sendVictory(owner);
                     }
                 }
-            } else if (st.inArena && st.wave == 4 && st.victoryCountdown > 0) {
+            } else if (st.inArena && st.arenaId == a.arenaId && st.wave == 4 && st.victoryCountdown > 0) {
                 st.victoryCountdown -= 1;
                 if (st.victoryCountdown == 0) {
                     leaveArena(owner);
@@ -1110,13 +1155,13 @@ public class TacticalEngine1710 {
         }
     }
 
-    private void restoreEntry(MinecraftServer server, SafeRestoreTracker.Entry<SavedBlock> entry) {
+    private boolean restoreEntry(MinecraftServer server, SafeRestoreTracker.Entry<SavedBlock> entry) {
         WorldServer world = server.worldServerForDimension(entry.pos.dimId);
-        if (world == null) return;
+        if (world == null) return false;
         int x = entry.pos.x;
         int y = entry.pos.y;
         int z = entry.pos.z;
-        if (!world.blockExists(x, y, z)) return;
+        if (!world.blockExists(x, y, z)) return false;
         Block curr = world.getBlock(x, y, z);
 
         if (entry.kind == SafeRestoreTracker.EntryKind.WALL && curr == Blocks.stonebrick) {
@@ -1138,6 +1183,7 @@ public class TacticalEngine1710 {
                 world.setBlock(x, y, z, entry.originalState.block, entry.originalState.meta, 3);
             }
         }
+        return true;
     }
 
     private boolean isWater(Block b) {

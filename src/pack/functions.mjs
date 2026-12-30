@@ -29,6 +29,9 @@ export const SCOREBOARDS = [
   { name: "sr_step", criteria: "dummy" },
   { name: "sr_in_arena", criteria: "dummy" },
   { name: "sr_victory_cd", criteria: "dummy" },
+  { name: "sr_owner_id", criteria: "dummy" },
+  { name: "sr_arena_id", criteria: "dummy" },
+  { name: "sr_prev_mobs", criteria: "dummy" },
 ];
 
 const UNDEAD_ENTITY_TYPES = [
@@ -168,6 +171,10 @@ function buildArenaCommands(palette) {
     "# Central frostfire river channel",
     "fill ~-2 ~-1 ~-10 ~2 ~-1 ~10 minecraft:coarse_dirt",
     "fill ~-2 ~ ~-10 ~2 ~ ~10 minecraft:water",
+    "",
+    "# Solid stone retaining walls enclosing north and south river ends",
+    "fill ~-2 ~-1 ~-11 ~2 ~ ~-11 minecraft:stone_bricks",
+    "fill ~-2 ~-1 ~11 ~2 ~ ~11 minecraft:stone_bricks",
     "",
     "# Wooden bridge spanning the river",
     "fill ~-3 ~ ~-1 ~3 ~ ~1 minecraft:oak_planks",
@@ -473,6 +480,10 @@ export function buildDataPackFiles(band) {
     return `${prefix}summon ${markerId} ~ ~ ~ ${nbt}`;
   };
 
+  // Bind a newly created temporary marker to the caster's arena ID when cast inside an arena.
+  const bindMarkerToCasterArena = (markerTag) =>
+    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} as ${nearest(`type=${markerId},tag=${markerTag},distance=..0.5`)} run function sr_mc:world/bind_arena_marker`;
+
   // Exclude players, markers/armor_stands, dropped items, XP orbs, and projectiles from combat/status selectors.
   const mobExclusions =
     band.markerType === "armor_stand"
@@ -650,11 +661,13 @@ export function buildDataPackFiles(band) {
     "scoreboard players set @s sr_reactions 0",
     "scoreboard players set @s sr_kills 0",
     "scoreboard players set @s sr_in_arena 0",
+    "scoreboard players set @s sr_arena_id 0",
     "scoreboard players set @s sr_wave 0",
     "scoreboard players set @s sr_victory_cd 0",
     "scoreboard players set @s sr_blessing 0",
     "scoreboard players set @s sr_pick 0",
     "scoreboard players set @s sr_pick_ready 0",
+    "execute unless score @s sr_owner_id matches 1.. run function sr_mc:player/assign_id",
     "scoreboard players enable @s sr_play",
     "scoreboard players enable @s sr_kit",
     "scoreboard players enable @s sr_leave",
@@ -662,6 +675,11 @@ export function buildDataPackFiles(band) {
     "scoreboard players enable @s sr_pick",
     "scoreboard players enable @s sr_about",
     "execute if entity @s[tag=!sr_welcomed] run function sr_mc:player/welcome",
+  ]);
+
+  addFn("player/assign_id", [
+    "scoreboard players add #next_owner_id sr_step 1",
+    "scoreboard players operation @s sr_owner_id = #next_owner_id sr_step",
   ]);
 
   // player/hud.mcfunction
@@ -941,6 +959,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_cast_ok",
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
+    "scoreboard players operation #cast_arena_id sr_step = @s sr_arena_id",
     "scoreboard players set @s sr_cd 12",
     "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 8",
     "scoreboard players set @s sr_step 0",
@@ -1043,7 +1062,7 @@ export function buildDataPackFiles(band) {
 
   addFn("runes/flame/spawn_fire_safe", [
     summonMarker(["sr_marker", "sr_fire_tile", "sr_ring_seed"]),
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_fire_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_fire_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_fire_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 100`,
     ...buildFireTagLines("sr_fire_tile"),
     `kill @e[type=${markerId},tag=sr_vine_tile,distance=..0.7]`,
@@ -1091,7 +1110,9 @@ export function buildDataPackFiles(band) {
   const spreadChildBody = [
     summonMarker(["sr_marker", "sr_fire_tile", "sr_ring_child", "sr_persist"], "execute if entity @s[tag=sr_persist] run "),
     summonMarker(["sr_marker", "sr_fire_tile", "sr_ring_child"], "execute unless entity @s[tag=sr_persist] run "),
+    "execute if entity @s[tag=sr_arena_marker] run scoreboard players operation #spread_arena_id sr_step = @s sr_arena_id",
     `execute if entity @s[tag=sr_arena_marker] run tag ${nearest(`type=${markerId},tag=sr_ring_child,distance=..0.5`)} add sr_arena_marker`,
+    `execute if entity @s[tag=sr_arena_marker] as ${nearest(`type=${markerId},tag=sr_ring_child,distance=..0.5`)} run scoreboard players operation @s sr_arena_id = #spread_arena_id sr_step`,
     `execute as ${nearest(`type=${markerId},tag=sr_ring_child,distance=..0.5`)} run scoreboard players set @s sr_timer 90`,
     `execute if entity @s[tag=sr_ring2] run tag ${nearest(`type=${markerId},tag=sr_ring_child,distance=..0.5`)} add sr_ring3`,
     `execute if entity @s[tag=sr_ring1] run tag ${nearest(`type=${markerId},tag=sr_ring_child,distance=..0.5`)} add sr_ring2`,
@@ -1125,6 +1146,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_cast_ok",
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
+    "scoreboard players operation #cast_arena_id sr_step = @s sr_arena_id",
     "scoreboard players set @s sr_cd 12",
     "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 8",
     "scoreboard players set @s sr_step 0",
@@ -1212,29 +1234,44 @@ export function buildDataPackFiles(band) {
 
   addFn("runes/frost/mark_ice_temp", [
     `execute unless entity @e[type=${markerId},tag=sr_ice_tile,distance=..0.7] run ${summonMarker(["sr_marker", "sr_ice_tile", "sr_was_water"])}`,
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_ice_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_ice_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_ice_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 200`,
-    "# If this water came from melted native ice/snow, delay restoration past sr_ice_tile expiry",
-    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 220`,
+    "# If this water came from melted native ice/snow, delay restoration past sr_ice_tile expiry (monotonic max)",
+    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..219 run scoreboard players set @s sr_timer 220`,
   ]);
 
-  // Wall rune (non-overlapping half-open y_rotation angles)
+  // Wall rune (non-overlapping half-open y_rotation angles, clamped inside owner arena bounds)
   addFn("runes/wall/cast", [
     "tag @s add sr_cast_ok",
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
+    "tag @s remove sr_wall_in_arena",
+    "scoreboard players operation #cast_arena_id sr_step = @s sr_arena_id",
+    "execute if score @s sr_in_arena matches 1.. if score @s sr_arena_id matches 1.. run function sr_mc:runes/wall/bind_cast_origin",
     "scoreboard players set @s sr_cd 16",
     "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 12",
     "scoreboard players set @s sr_step 0",
     "execute anchored eyes positioned ^ ^ ^1 run function sr_mc:runes/wall/step",
+    `tag @e[type=${markerId},tag=sr_cast_origin] remove sr_cast_origin`,
+    "tag @s remove sr_wall_in_arena",
     "tag @s remove sr_caster",
     "tag @s remove sr_hit",
+  ]);
+
+  addFn("runes/wall/bind_cast_origin", [
+    "tag @s add sr_wall_in_arena",
+    `tag @e[type=${markerId},tag=sr_cast_origin] remove sr_cast_origin`,
+    `execute as @e[type=${markerId},tag=sr_arena_origin] if score @s sr_arena_id = #cast_arena_id sr_step run tag @s add sr_cast_origin`,
   ]);
 
   const wallStepLines = [
     "scoreboard players add @s sr_step 1",
     "particle minecraft:end_rod ~ ~ ~ 0.04 0.04 0.04 0.005 1",
-    "execute unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/wall/impact",
+    "# Stop raycast before a 3-layer wall (dy=0..2) can exceed verified arena ceiling (y=9)",
+    "scoreboard players set #wall_oob sr_step 0",
+    `execute if entity @s[tag=sr_wall_in_arena] align xyz positioned ~-11 ~-7.5 ~-11 unless entity @e[type=${markerId},tag=sr_cast_origin,dx=22,dy=11,dz=22] run scoreboard players set #wall_oob sr_step 1`,
+    "execute if score #wall_oob sr_step matches 1 run function sr_mc:runes/wall/impact",
+    "execute if entity @s[tag=!sr_hit] unless block ~ ~ ~ #sr_mc:passable run function sr_mc:runes/wall/impact",
     "execute if entity @s[tag=!sr_hit] if score @s sr_step matches 8.. run function sr_mc:runes/wall/impact",
     "execute if entity @s[tag=!sr_hit] positioned ^ ^ ^1 run function sr_mc:runes/wall/step",
   ];
@@ -1266,9 +1303,12 @@ export function buildDataPackFiles(band) {
   addFn("runes/wall/place_z", buildWallPlacementLines("z"));
 
   const placeBlockBody = [
-    "execute if block ~ ~ ~ minecraft:water run function sr_mc:runes/wall/place_in_water",
-    "execute if block ~ ~ ~ minecraft:air run function sr_mc:runes/wall/place_in_air",
-    "execute if block ~ ~ ~ minecraft:cave_air run function sr_mc:runes/wall/place_in_air",
+    "# Strictly clamp wall placement inside the caster's verified 23x14x23 arena bounds (x:-11..11, y:-4..9, z:-11..11)",
+    "scoreboard players set #wall_block_ok sr_step 1",
+    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,tag=sr_wall_in_arena")} align xyz positioned ~-11 ~-9.5 ~-11 unless entity @e[type=${markerId},tag=sr_cast_origin,dx=22,dy=13,dz=22] run scoreboard players set #wall_block_ok sr_step 0`,
+    "execute if score #wall_block_ok sr_step matches 1 if block ~ ~ ~ minecraft:water run function sr_mc:runes/wall/place_in_water",
+    "execute if score #wall_block_ok sr_step matches 1 if block ~ ~ ~ minecraft:air run function sr_mc:runes/wall/place_in_air",
+    "execute if score #wall_block_ok sr_step matches 1 if block ~ ~ ~ minecraft:cave_air run function sr_mc:runes/wall/place_in_air",
   ];
   if (useReturn) {
     addFn("runes/wall/place_block", [
@@ -1290,8 +1330,11 @@ export function buildDataPackFiles(band) {
 
   addFn("runes/wall/mark_air_temp", [
     summonMarker(["sr_marker", "sr_wall_block"]),
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_wall_block,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_wall_block"),
     `execute as ${nearest(`type=${markerId},tag=sr_wall_block,distance=..0.5`)} run scoreboard players set @s sr_timer 240`,
+    "# Preserve underlying steamed water (250t) and native ice/snow (260t) until after this 240t wall expires",
+    `execute as @e[type=${markerId},tag=sr_steam_tile,tag=sr_was_water,distance=..0.7] if score @s sr_timer matches ..249 run scoreboard players set @s sr_timer 250`,
+    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..259 run scoreboard players set @s sr_timer 260`,
   ]);
 
   addFn("runes/wall/place_in_water", [
@@ -1302,8 +1345,10 @@ export function buildDataPackFiles(band) {
 
   addFn("runes/wall/mark_water_temp", [
     summonMarker(["sr_marker", "sr_wall_block", "sr_was_water"]),
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_wall_block,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_wall_block"),
     `execute as ${nearest(`type=${markerId},tag=sr_wall_block,distance=..0.5`)} run scoreboard players set @s sr_timer 240`,
+    "# Preserve underlying native ice/snow (260t) until after this 240t wall restores water",
+    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..259 run scoreboard players set @s sr_timer 260`,
   ]);
 
   // Vine rune
@@ -1311,6 +1356,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_cast_ok",
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
+    "scoreboard players operation #cast_arena_id sr_step = @s sr_arena_id",
     "scoreboard players set @s sr_cd 14",
     "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 10",
     "scoreboard players set @s sr_step 0",
@@ -1384,7 +1430,7 @@ export function buildDataPackFiles(band) {
 
   addFn("runes/vine/mark_vine_temp", [
     summonMarker(["sr_marker", "sr_vine_tile"]),
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_vine_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_vine_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_vine_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 160`,
   ]);
 
@@ -1398,6 +1444,7 @@ export function buildDataPackFiles(band) {
     "tag @s add sr_cast_ok",
     "tag @s add sr_caster",
     "tag @s remove sr_hit",
+    "scoreboard players operation #cast_arena_id sr_step = @s sr_arena_id",
     "scoreboard players set @s sr_cd 14",
     "execute if score @s sr_blessing matches 3 run scoreboard players set @s sr_cd 10",
     "scoreboard players set @s sr_step 0",
@@ -1504,8 +1551,8 @@ export function buildDataPackFiles(band) {
     `${ifSafeTarget} function sr_mc:reactions/mark_steam_water_safe`,
     `${ifSafeOpenTarget} function sr_mc:reactions/mark_steam_water_safe`,
     `${ifPersistOpenTarget} function sr_mc:reactions/mark_steam_water_persist`,
-    "# Delay native ice/snow restoration so steam restores water first (100t < 180t)",
-    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 180`,
+    "# Delay native ice/snow restoration so steam restores water first (100t < 180t, monotonic max)",
+    `execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..179 run scoreboard players set @s sr_timer 180`,
     "particle minecraft:cloud ~ ~0.4 ~ 0.45 0.45 0.45 0.03 10",
     "playsound minecraft:block.fire.extinguish block @a ~ ~ ~ 0.7 1.2",
     `execute as ${nearestCaster} run scoreboard players add @s sr_reactions 1`,
@@ -1513,7 +1560,7 @@ export function buildDataPackFiles(band) {
 
   addFn("reactions/mark_steam_water_safe", [
     `execute unless entity @e[type=${markerId},tag=sr_steam_tile,distance=..0.7] run ${summonMarker(["sr_marker", "sr_steam_tile", "sr_was_water"])}`,
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_steam_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_steam_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_steam_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 100`,
   ]);
 
@@ -1527,7 +1574,7 @@ export function buildDataPackFiles(band) {
     `execute as @e[type=${markerId},tag=sr_fire_tile,distance=..0.7] at @s run function sr_mc:world/restore_fire_block`,
     `kill @e[type=${markerId},tag=sr_fire_tile,distance=..0.7]`,
     `execute unless entity @e[type=${markerId},tag=sr_steam_tile,distance=..0.7] run ${summonMarker(["sr_marker", "sr_steam_tile"])}`,
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_steam_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_steam_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_steam_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 100`,
     "particle minecraft:cloud ~ ~0.5 ~ 0.5 0.4 0.5 0.03 12",
     "playsound minecraft:block.fire.extinguish block @a ~ ~ ~ 0.8 1.0",
@@ -1576,7 +1623,7 @@ export function buildDataPackFiles(band) {
 
   const markMeltSafeBody = [
     summonMarker(["sr_marker", "sr_melt_tile"]),
-    `execute if entity ${nearest("type=minecraft:player,tag=sr_caster,scores={sr_in_arena=1..}")} run tag ${nearest(`type=${markerId},tag=sr_melt_tile,distance=..0.5`)} add sr_arena_marker`,
+    bindMarkerToCasterArena("sr_melt_tile"),
     `execute as ${nearest(`type=${markerId},tag=sr_melt_tile,distance=..0.5`)} run scoreboard players set @s sr_timer 180`,
     ...buildMeltTagLines("sr_melt_tile"),
   ];
@@ -1753,17 +1800,37 @@ export function buildDataPackFiles(band) {
     "kill @s",
   ]);
 
+  addFn("world/bind_arena_marker", [
+    "tag @s add sr_arena_marker",
+    "scoreboard players operation @s sr_arena_id = #cast_arena_id sr_step",
+  ]);
+
   addFn("world/expire_melt", [
     ...buildMeltRestoreLines(),
     "kill @s",
   ]);
 
-  // Arena: Frostfire Crossing (霜焰斷橋)
+  // Arena: Frostfire Crossing (霜焰斷橋) — per-owner / per-arena isolated lifecycle
+  const tagTargetOriginByCaller = [
+    `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    "scoreboard players operation #target_arena_id sr_step = @s sr_arena_id",
+    `execute as @e[type=${markerId},tag=sr_arena_origin] if score @s sr_arena_id = #target_arena_id sr_step run tag @s add sr_target_origin`,
+  ];
+
+  addFn("arena/check_overlap", [
+    "# Refuse starting a new arena whose 23x14x23 footprint overlaps any loaded arena origin",
+    "scoreboard players set #arena_overlap sr_step 0",
+    `execute positioned ~-22.5 ~-13.5 ~-22.5 if entity @e[type=${markerId},tag=sr_arena_origin,dx=44,dy=26,dz=44] run scoreboard players set #arena_overlap sr_step 1`,
+  ]);
+
   if (useReturn) {
     addFn("arena/try_start", [
-      "# Allow replay if caller is already inside the arena; refuse overwriting another player's arena",
-      `execute if entity @e[type=${markerId},tag=sr_arena_origin] if score @s sr_in_arena matches 1.. run return run function sr_mc:arena/start`,
-      `execute if entity @e[type=${markerId},tag=sr_arena_origin] unless score @s sr_in_arena matches 1.. run return run function sr_mc:arena/busy`,
+      "# If caller already owns an active arena, replay only their own loaded origin (otherwise busy)",
+      "execute if score @s sr_in_arena matches 1.. if score @s sr_arena_id matches 1.. run return run function sr_mc:arena/try_start_replay",
+      "",
+      "# Check overlap against any loaded arena origin before running full 7,406-block sky clearance",
+      "execute align xyz positioned ~0.5 ~24 ~0.5 run function sr_mc:arena/check_overlap",
+      "execute if score #arena_overlap sr_step matches 1 run return run function sr_mc:arena/busy",
       "",
       "# Check full 23x14x23 sky clearance at the exact integer-block-centered origin start.mcfunction will summon",
       "tag @s remove sr_sky_ok",
@@ -1772,24 +1839,37 @@ export function buildDataPackFiles(band) {
       "tag @s remove sr_sky_ok",
       "function sr_mc:arena/start",
     ]);
+    addFn("arena/try_start_replay", [
+      ...tagTargetOriginByCaller,
+      `execute if entity @e[type=${markerId},tag=sr_target_origin] run return run function sr_mc:arena/start`,
+      "function sr_mc:arena/busy",
+    ]);
   } else {
     addFn("arena/try_start", [
-      "# Allow replay if caller is already inside the arena; refuse overwriting another player's arena",
+      "# If caller already owns an active arena, replay only their own loaded origin (otherwise busy)",
       "tag @s remove sr_start_decided",
-      `execute if entity @e[type=${markerId},tag=sr_arena_origin] if score @s sr_in_arena matches 1.. run function sr_mc:arena/try_start_replay`,
-      `execute if entity @s[tag=!sr_start_decided] if entity @e[type=${markerId},tag=sr_arena_origin] unless score @s sr_in_arena matches 1.. run function sr_mc:arena/try_start_busy`,
+      "execute if score @s sr_in_arena matches 1.. if score @s sr_arena_id matches 1.. run function sr_mc:arena/try_start_replay",
       "execute if entity @s[tag=!sr_start_decided] run function sr_mc:arena/try_start_new",
       "tag @s remove sr_start_decided",
     ]);
     addFn("arena/try_start_replay", [
       "tag @s add sr_start_decided",
-      "function sr_mc:arena/start",
+      ...tagTargetOriginByCaller,
+      "scoreboard players set #replay_found sr_step 0",
+      `execute if entity @e[type=${markerId},tag=sr_target_origin] run scoreboard players set #replay_found sr_step 1`,
+      "execute if score #replay_found sr_step matches 1 run function sr_mc:arena/start",
+      "execute if score #replay_found sr_step matches 0 run function sr_mc:arena/busy",
     ]);
     addFn("arena/try_start_busy", [
       "tag @s add sr_start_decided",
       "function sr_mc:arena/busy",
     ]);
     addFn("arena/try_start_new", [
+      "execute align xyz positioned ~0.5 ~24 ~0.5 run function sr_mc:arena/check_overlap",
+      "execute if score #arena_overlap sr_step matches 1 run function sr_mc:arena/try_start_busy",
+      "execute if score #arena_overlap sr_step matches 0 run function sr_mc:arena/try_start_sky",
+    ]);
+    addFn("arena/try_start_sky", [
       "tag @s remove sr_sky_ok",
       "execute align xyz positioned ~0.5 ~24 ~0.5 run function sr_mc:arena/check_sky",
       "execute if entity @s[tag=sr_sky_ok] run function sr_mc:arena/start",
@@ -1970,54 +2050,79 @@ export function buildDataPackFiles(band) {
   ]);
 
   addFn("arena/abort_start", [
-    `execute at @e[type=${markerId},tag=sr_arena_origin] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air`,
-    `kill @e[type=${markerId},tag=sr_arena_origin]`,
-    `execute if entity @s[tag=sr_return_created] run kill @e[type=${markerId},tag=sr_return_new]`,
+    `execute at @e[type=${markerId},tag=sr_origin_new] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air`,
+    `kill @e[type=${markerId},tag=sr_origin_new]`,
+    `kill @e[type=${markerId},tag=sr_return_new]`,
     "tag @s remove sr_return_created",
     "function sr_mc:arena/build_failed",
   ]);
 
   const startNewBody = [
-    "# Save player return anchor and track newly created anchor for rollback on build failure",
-    "tag @s remove sr_return_created",
-    `execute unless entity @e[type=${markerId},tag=sr_return_pos] run tag @s add sr_return_created`,
-    "execute if entity @s[tag=sr_return_created] run data modify storage sr_mc:state return_pos set from entity @s Pos",
-    "execute if entity @s[tag=sr_return_created] run data modify storage sr_mc:state return_rot set from entity @s Rotation",
-    summonMarker(["sr_marker", "sr_return_pos", "sr_return_new"], "execute if entity @s[tag=sr_return_created] run "),
+    "# Allocate unique monotonic arena ID bound to this owner",
+    "execute unless score @s sr_owner_id matches 1.. run function sr_mc:player/assign_id",
+    "scoreboard players add #next_arena_id sr_step 1",
+    "scoreboard players operation #target_arena_id sr_step = #next_arena_id sr_step",
+    "scoreboard players operation #owner_id sr_step = @s sr_owner_id",
+    "",
+    "# Create owner-scoped return anchor (tagged sr_return_new for rollback on build failure)",
+    "tag @s add sr_return_created",
+    `kill @e[type=${markerId},tag=sr_return_new]`,
+    summonMarker(["sr_marker", "sr_return_pos", "sr_return_new"]),
+    `execute as @e[type=${markerId},tag=sr_return_new] run scoreboard players operation @s sr_arena_id = #target_arena_id sr_step`,
+    `execute as @e[type=${markerId},tag=sr_return_new] run scoreboard players operation @s sr_owner_id = #owner_id sr_step`,
     "",
     "# Anchor floating island centered on integer block coordinates 24 blocks above player",
-    `execute align xyz positioned ~0.5 ~24 ~0.5 run ${summonMarker(["sr_marker", "sr_arena_origin"])}`,
-    `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/build`,
+    `kill @e[type=${markerId},tag=sr_origin_new]`,
+    `execute align xyz positioned ~0.5 ~24 ~0.5 run ${summonMarker(["sr_marker", "sr_arena_origin", "sr_origin_new"])}`,
+    `execute as @e[type=${markerId},tag=sr_origin_new] run scoreboard players operation @s sr_arena_id = #target_arena_id sr_step`,
+    `execute as @e[type=${markerId},tag=sr_origin_new] run scoreboard players operation @s sr_owner_id = #owner_id sr_step`,
+    `execute as @e[type=${markerId},tag=sr_origin_new] run scoreboard players set @s sr_prev_mobs 0`,
+    `execute at @e[type=${markerId},tag=sr_origin_new] run function sr_mc:arena/build`,
+  ];
+
+  const commitNewBody = [
+    "scoreboard players operation @s sr_arena_id = #target_arena_id sr_step",
+    `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    `tag @e[type=${markerId},tag=sr_origin_new] add sr_target_origin`,
+    `tag @e[type=${markerId},tag=sr_origin_new] remove sr_origin_new`,
+    `tag @e[type=${markerId},tag=sr_return_new] remove sr_return_new`,
+    "tag @s remove sr_return_created",
+    "function sr_mc:arena/begin_player",
+    `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
   ];
 
   if (useReturn) {
     addFn("arena/start", [
-      "# On replay inside an existing arena, rebuild at the existing origin marker",
-      `execute if entity @e[type=${markerId},tag=sr_arena_origin] run function sr_mc:arena/restart_existing`,
+      "# On replay inside caller's active arena, rebuild only their own origin marker",
+      "execute if score @s sr_in_arena matches 1.. if score @s sr_arena_id matches 1.. run function sr_mc:arena/restart_existing",
       "execute if entity @s[tag=sr_restarted] run return run tag @s remove sr_restarted",
       "",
       ...startNewBody,
       "execute unless score #arena_built sr_step matches 1 run return run function sr_mc:arena/abort_start",
-      `tag @e[type=${markerId},tag=sr_return_new] remove sr_return_new`,
-      "tag @s remove sr_return_created",
-      "function sr_mc:arena/begin_player",
+      ...commitNewBody,
     ]);
     addFn("arena/restart_existing", [
       "tag @s add sr_restarted",
       "scoreboard players set #arena_built sr_step 0",
-      `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/check_loaded`,
-      "execute unless score #arena_loaded sr_step matches 1 run return run function sr_mc:arena/build_failed",
-      `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[tag=sr_arena_mob,distance=..24]`,
-      `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[type=${markerId},tag=sr_arena_marker,distance=..24]`,
-      `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/build`,
-      "execute unless score #arena_built sr_step matches 1 run return run function sr_mc:arena/build_failed",
+      ...tagTargetOriginByCaller,
+      `execute unless entity @e[type=${markerId},tag=sr_target_origin] run return run function sr_mc:arena/origin_missing`,
+      `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run function sr_mc:arena/check_loaded`,
+      "execute unless score #arena_loaded sr_step matches 1 run return run function sr_mc:arena/restart_failed",
+      "function sr_mc:arena/restore_and_clear_markers",
+      `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run function sr_mc:arena/build`,
+      "execute unless score #arena_built sr_step matches 1 run return run function sr_mc:arena/restart_failed",
       "function sr_mc:arena/begin_player",
+      `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    ]);
+    addFn("arena/restart_failed", [
+      `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+      "function sr_mc:arena/build_failed",
     ]);
   } else {
     addFn("arena/start", [
-      "# On replay inside an existing arena, rebuild at the existing origin marker",
+      "# On replay inside caller's active arena, rebuild only their own origin marker",
       "tag @s remove sr_restarted",
-      `execute if entity @e[type=${markerId},tag=sr_arena_origin] run function sr_mc:arena/restart_existing`,
+      "execute if score @s sr_in_arena matches 1.. if score @s sr_arena_id matches 1.. run function sr_mc:arena/restart_existing",
       "execute if entity @s[tag=!sr_restarted] run function sr_mc:arena/start_new",
       "tag @s remove sr_restarted",
     ]);
@@ -2026,24 +2131,31 @@ export function buildDataPackFiles(band) {
       "execute if score #arena_built sr_step matches 1 run function sr_mc:arena/start_commit",
       "execute unless score #arena_built sr_step matches 1 run function sr_mc:arena/abort_start",
     ]);
-    addFn("arena/start_commit", [
-      `tag @e[type=${markerId},tag=sr_return_new] remove sr_return_new`,
-      "tag @s remove sr_return_created",
-      "function sr_mc:arena/begin_player",
-    ]);
+    addFn("arena/start_commit", commitNewBody);
     addFn("arena/restart_existing", [
       "tag @s add sr_restarted",
       "scoreboard players set #arena_built sr_step 0",
-      `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/check_loaded`,
+      ...tagTargetOriginByCaller,
+      "scoreboard players set #restart_has_origin sr_step 0",
+      `execute if entity @e[type=${markerId},tag=sr_target_origin] run scoreboard players set #restart_has_origin sr_step 1`,
+      "execute if score #restart_has_origin sr_step matches 0 run function sr_mc:arena/origin_missing",
+      "execute if score #restart_has_origin sr_step matches 1 run function sr_mc:arena/restart_check_loaded",
+    ]);
+    addFn("arena/restart_check_loaded", [
+      `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run function sr_mc:arena/check_loaded`,
       "execute if score #arena_loaded sr_step matches 1 run function sr_mc:arena/restart_loaded",
-      "execute unless score #arena_loaded sr_step matches 1 run function sr_mc:arena/build_failed",
+      "execute unless score #arena_loaded sr_step matches 1 run function sr_mc:arena/restart_failed",
     ]);
     addFn("arena/restart_loaded", [
-      `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[tag=sr_arena_mob,distance=..24]`,
-      `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[type=${markerId},tag=sr_arena_marker,distance=..24]`,
-      `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/build`,
+      "function sr_mc:arena/restore_and_clear_markers",
+      `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run function sr_mc:arena/build`,
       "execute if score #arena_built sr_step matches 1 run function sr_mc:arena/begin_player",
       "execute unless score #arena_built sr_step matches 1 run function sr_mc:arena/build_failed",
+      `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    ]);
+    addFn("arena/restart_failed", [
+      `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+      "function sr_mc:arena/build_failed",
     ]);
   }
 
@@ -2057,13 +2169,14 @@ export function buildDataPackFiles(band) {
     "scoreboard players set @s sr_pick 0",
     "scoreboard players set @s sr_pick_ready 0",
     "scoreboard players enable @s sr_pick",
+    "scoreboard players operation #spawn_arena_id sr_step = @s sr_arena_id",
     "data merge storage sr_mc:state {active_arena:1b}",
     "function sr_mc:kit/give_all",
     "effect give @s minecraft:instant_health 1 2 true",
     "effect give @s minecraft:saturation 1 5 true",
-    `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run tp @s ~-7 ~1 ~ -90 0`,
+    `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run tp @s ~-7 ~1 ~ -90 0`,
     "playsound minecraft:entity.enderman.teleport player @s ~ ~ ~ 0.9 1.0",
-    `execute at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/wave1`,
+    `execute at ${nearest(`type=${markerId},tag=sr_target_origin`)} run function sr_mc:arena/wave1`,
   ]);
 
   const arenaBuildCommands = buildArenaCommands(palette);
@@ -2093,28 +2206,40 @@ export function buildDataPackFiles(band) {
     addFn("arena/build_do", arenaBuildBody);
   }
 
+  const tagWavePlayers = [
+    "tag @a[tag=sr_wave_player] remove sr_wave_player",
+    "execute as @a[scores={sr_in_arena=1..}] if score @s sr_arena_id = #spawn_arena_id sr_step run tag @s add sr_wave_player",
+  ];
+  const finalizeWaveSpawn = (mobCount) => [
+    "execute as @e[tag=sr_wave_new] run scoreboard players operation @s sr_arena_id = #spawn_arena_id sr_step",
+    "tag @e[tag=sr_wave_new] remove sr_wave_new",
+    `execute as @e[type=${markerId},tag=sr_arena_origin] if score @s sr_arena_id = #spawn_arena_id sr_step run scoreboard players set @s sr_prev_mobs ${mobCount}`,
+    "tag @a[tag=sr_wave_player] remove sr_wave_player",
+  ];
+
   addFn("arena/wave1", [
     "# Wave 1: Meadow Husks (instant wildfire satisfaction)",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 1",
+    ...tagWavePlayers,
+    "execute as @a[tag=sr_wave_player] run scoreboard players set @s sr_wave 1",
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "title",
       { text: "霜焰斷橋 · 第 1 波", color: "gold", bold: true },
       band,
     ),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "subtitle",
       { text: "試試烈焰點燃草叢，或荊棘＋烈焰引爆", color: "gray" },
       band,
     ),
-    "playsound minecraft:block.note_block.pling player @a[scores={sr_in_arena=1..}] ~ ~ ~ 0.9 1.0",
+    "playsound minecraft:block.note_block.pling player @a[tag=sr_wave_player] ~ ~ ~ 0.9 1.0",
     summonMobCmd(
       "minecraft:husk",
       "~4 ~1 ~-3",
       {
         customName: { text: "草野劫掠者", color: "yellow" },
-        tags: ["sr_arena_mob", "sr_wave1"],
+        tags: ["sr_arena_mob", "sr_wave1", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
@@ -2124,7 +2249,7 @@ export function buildDataPackFiles(band) {
       "~4 ~1 ~3",
       {
         customName: { text: "草野劫掠者", color: "yellow" },
-        tags: ["sr_arena_mob", "sr_wave1"],
+        tags: ["sr_arena_mob", "sr_wave1", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
@@ -2134,7 +2259,7 @@ export function buildDataPackFiles(band) {
       "~3 ~1 ~0",
       {
         customName: { text: "橋頭前鋒", color: "gold" },
-        tags: ["sr_arena_mob", "sr_wave1"],
+        tags: ["sr_arena_mob", "sr_wave1", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
@@ -2144,39 +2269,40 @@ export function buildDataPackFiles(band) {
       "~5 ~1 ~2",
       {
         customName: { text: "草野劫掠者", color: "yellow" },
-        tags: ["sr_arena_mob", "sr_wave1"],
+        tags: ["sr_arena_mob", "sr_wave1", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
     ),
-    "scoreboard players set #prev_mobs sr_step 4",
+    ...finalizeWaveSpawn(4),
   ]);
 
   addFn("arena/wave2", [
     "# Wave 2: Elevated Skeleton Archers + River Husks",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 2",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_pick_ready 1",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players enable @s sr_pick",
-    ...blessingOfferMessages("@a[scores={sr_in_arena=1..}]", band),
+    ...tagWavePlayers,
+    "execute as @a[tag=sr_wave_player] run scoreboard players set @s sr_wave 2",
+    "execute as @a[tag=sr_wave_player] run scoreboard players set @s sr_pick_ready 1",
+    "execute as @a[tag=sr_wave_player] run scoreboard players enable @s sr_pick",
+    ...blessingOfferMessages("@a[tag=sr_wave_player]", band),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "title",
       { text: "第 2 波 · 高地齊射", color: "aqua", bold: true },
       band,
     ),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "subtitle",
       { text: "築牆擋箭，或以寒霜冰封河道突擊高台", color: "gray" },
       band,
     ),
-    "playsound minecraft:block.note_block.pling player @a[scores={sr_in_arena=1..}] ~ ~ ~ 0.9 1.25",
+    "playsound minecraft:block.note_block.pling player @a[tag=sr_wave_player] ~ ~ ~ 0.9 1.25",
     summonMobCmd(
       "minecraft:skeleton",
       "~8 ~3 ~-4",
       {
         customName: { text: "高台射手", color: "aqua" },
-        tags: ["sr_arena_mob", "sr_wave2"],
+        tags: ["sr_arena_mob", "sr_wave2", "sr_wave_new"],
         persistenceRequired: true,
         equipment: { mainhand: "minecraft:bow", head: "minecraft:iron_helmet" },
       },
@@ -2187,7 +2313,7 @@ export function buildDataPackFiles(band) {
       "~8 ~3 ~4",
       {
         customName: { text: "高台射手", color: "aqua" },
-        tags: ["sr_arena_mob", "sr_wave2"],
+        tags: ["sr_arena_mob", "sr_wave2", "sr_wave_new"],
         persistenceRequired: true,
         equipment: { mainhand: "minecraft:bow", head: "minecraft:iron_helmet" },
       },
@@ -2198,7 +2324,7 @@ export function buildDataPackFiles(band) {
       "~3 ~1 ~-5",
       {
         customName: { text: "渡河先鋒", color: "gold" },
-        tags: ["sr_arena_mob", "sr_wave2"],
+        tags: ["sr_arena_mob", "sr_wave2", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
@@ -2208,7 +2334,7 @@ export function buildDataPackFiles(band) {
       "~3 ~1 ~5",
       {
         customName: { text: "渡河先鋒", color: "gold" },
-        tags: ["sr_arena_mob", "sr_wave2"],
+        tags: ["sr_arena_mob", "sr_wave2", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
@@ -2218,39 +2344,40 @@ export function buildDataPackFiles(band) {
       "~4 ~1 ~0",
       {
         customName: { text: "碎橋重卒", color: "gold" },
-        tags: ["sr_arena_mob", "sr_wave2"],
+        tags: ["sr_arena_mob", "sr_wave2", "sr_wave_new"],
         persistenceRequired: true,
       },
       band,
     ),
-    "scoreboard players set #prev_mobs sr_step 5",
+    ...finalizeWaveSpawn(5),
   ]);
 
   addFn("arena/wave3", [
     "# Wave 3: Elite Shadow Stalker + Flame/Frost Vanguard",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 3",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_pick_ready 1",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players enable @s sr_pick",
-    ...blessingOfferMessages("@a[scores={sr_in_arena=1..}]", band),
+    ...tagWavePlayers,
+    "execute as @a[tag=sr_wave_player] run scoreboard players set @s sr_wave 3",
+    "execute as @a[tag=sr_wave_player] run scoreboard players set @s sr_pick_ready 1",
+    "execute as @a[tag=sr_wave_player] run scoreboard players enable @s sr_pick",
+    ...blessingOfferMessages("@a[tag=sr_wave_player]", band),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "title",
       { text: "第 3 波 · 暗影追獵者", color: "light_purple", bold: true },
       band,
     ),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_wave_player]",
       "subtitle",
       { text: "活用元素反應擊破精英與護衛", color: "gray" },
       band,
     ),
-    "playsound minecraft:entity.wither.spawn hostile @a[scores={sr_in_arena=1..}] ~ ~ ~ 0.65 1.15",
+    "playsound minecraft:entity.wither.spawn hostile @a[tag=sr_wave_player] ~ ~ ~ 0.65 1.15",
     summonMobCmd(
       "minecraft:wither_skeleton",
       "~8 ~3 ~0",
       {
         customName: { text: "暗影追獵者", color: "light_purple", bold: true },
-        tags: ["sr_arena_mob", "sr_wave3", "sr_boss"],
+        tags: ["sr_arena_mob", "sr_wave3", "sr_boss", "sr_wave_new"],
         persistenceRequired: true,
         glowing: true,
         equipment: {
@@ -2261,13 +2388,13 @@ export function buildDataPackFiles(band) {
       },
       band,
     ),
-    "execute as @e[tag=sr_boss] run effect give @s minecraft:resistance 120 0 true",
+    "execute as @e[tag=sr_boss,tag=sr_wave_new] run effect give @s minecraft:resistance 120 0 true",
     summonMobCmd(
       "minecraft:stray",
       "~7 ~3 ~-4",
       {
         customName: { text: "霜衛", color: "aqua" },
-        tags: ["sr_arena_mob", "sr_wave3"],
+        tags: ["sr_arena_mob", "sr_wave3", "sr_wave_new"],
         persistenceRequired: true,
         equipment: { mainhand: "minecraft:bow", head: "minecraft:iron_helmet" },
       },
@@ -2278,7 +2405,7 @@ export function buildDataPackFiles(band) {
       "~7 ~3 ~4",
       {
         customName: { text: "霜衛", color: "aqua" },
-        tags: ["sr_arena_mob", "sr_wave3"],
+        tags: ["sr_arena_mob", "sr_wave3", "sr_wave_new"],
         persistenceRequired: true,
         equipment: { mainhand: "minecraft:bow", head: "minecraft:iron_helmet" },
       },
@@ -2289,42 +2416,58 @@ export function buildDataPackFiles(band) {
       "~4 ~1 ~0",
       {
         customName: { text: "焰衛", color: "red" },
-        tags: ["sr_arena_mob", "sr_wave3"],
+        tags: ["sr_arena_mob", "sr_wave3", "sr_wave_new"],
         persistenceRequired: true,
         equipment: { mainhand: "minecraft:stone_sword" },
       },
       band,
     ),
-    "scoreboard players set #prev_mobs sr_step 4",
+    ...finalizeWaveSpawn(4),
   ]);
 
   addFn("arena/tick", [
-    "execute store result score #curr_mobs sr_step if entity @e[tag=sr_arena_mob]",
-    "execute if score #curr_mobs sr_step < #prev_mobs sr_step run function sr_mc:arena/on_mob_defeated",
-    "execute if score #curr_mobs sr_step matches 0 if entity @a[scores={sr_in_arena=1..}] run function sr_mc:arena/wave_clear",
-    "scoreboard players remove @a[scores={sr_in_arena=1..,sr_wave=4,sr_victory_cd=1..}] sr_victory_cd 1",
-    "execute as @a[scores={sr_in_arena=1..,sr_wave=4,sr_victory_cd=0}] run function sr_mc:arena/finish_return",
+    `execute as @e[type=${markerId},tag=sr_arena_origin] at @s run function sr_mc:arena/tick_one`,
+  ]);
+
+  addFn("arena/tick_one", [
+    "scoreboard players operation #tick_arena_id sr_step = @s sr_arena_id",
+    `tag @e[type=${markerId},tag=sr_tick_origin] remove sr_tick_origin`,
+    "tag @s add sr_tick_origin",
+    "tag @a[tag=sr_tick_player] remove sr_tick_player",
+    "execute as @a[scores={sr_in_arena=1..}] if score @s sr_arena_id = #tick_arena_id sr_step run tag @s add sr_tick_player",
+    "tag @e[tag=sr_tick_mob] remove sr_tick_mob",
+    "execute as @e[tag=sr_arena_mob] if score @s sr_arena_id = #tick_arena_id sr_step run tag @s add sr_tick_mob",
+    "execute store result score #curr_mobs sr_step if entity @e[tag=sr_tick_mob]",
+    "execute if score #curr_mobs sr_step < @s sr_prev_mobs run function sr_mc:arena/on_mob_defeated",
+    "execute if score #curr_mobs sr_step matches 0 if entity @a[tag=sr_tick_player] run function sr_mc:arena/wave_clear",
+    "scoreboard players remove @a[tag=sr_tick_player,scores={sr_wave=4,sr_victory_cd=1..}] sr_victory_cd 1",
+    "execute as @a[tag=sr_tick_player,scores={sr_wave=4,sr_victory_cd=0}] run function sr_mc:arena/finish_return",
+    "tag @e[tag=sr_tick_mob] remove sr_tick_mob",
+    "tag @a[tag=sr_tick_player] remove sr_tick_player",
+    `tag @e[type=${markerId},tag=sr_tick_origin] remove sr_tick_origin`,
   ]);
 
   addFn("arena/on_mob_defeated", [
-    "scoreboard players operation #delta sr_step = #prev_mobs sr_step",
+    "scoreboard players operation #delta sr_step = @s sr_prev_mobs",
     "scoreboard players operation #delta sr_step -= #curr_mobs sr_step",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players operation @s sr_kills += #delta sr_step",
-    "scoreboard players operation #prev_mobs sr_step = #curr_mobs sr_step",
+    "execute as @a[tag=sr_tick_player] run scoreboard players operation @s sr_kills += #delta sr_step",
+    "scoreboard players operation @s sr_prev_mobs = #curr_mobs sr_step",
   ]);
 
   if (useReturn) {
     addFn("arena/wave_clear", [
-      `execute if entity @a[scores={sr_in_arena=1..,sr_wave=1}] at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run return run function sr_mc:arena/wave2`,
-      `execute if entity @a[scores={sr_in_arena=1..,sr_wave=2}] at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run return run function sr_mc:arena/wave3`,
-      "execute if entity @a[scores={sr_in_arena=1..,sr_wave=3}] run return run function sr_mc:arena/victory",
+      "scoreboard players operation #spawn_arena_id sr_step = #tick_arena_id sr_step",
+      `execute if entity @a[tag=sr_tick_player,scores={sr_wave=1}] at ${nearest(`type=${markerId},tag=sr_tick_origin`)} run return run function sr_mc:arena/wave2`,
+      `execute if entity @a[tag=sr_tick_player,scores={sr_wave=2}] at ${nearest(`type=${markerId},tag=sr_tick_origin`)} run return run function sr_mc:arena/wave3`,
+      "execute if entity @a[tag=sr_tick_player,scores={sr_wave=3}] run return run function sr_mc:arena/victory",
     ]);
   } else {
     addFn("arena/wave_clear", [
+      "scoreboard players operation #spawn_arena_id sr_step = #tick_arena_id sr_step",
       "scoreboard players set #wave_adv sr_step 0",
-      `execute if entity @a[scores={sr_in_arena=1..,sr_wave=1}] at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/wave_advance_2`,
-      `execute if score #wave_adv sr_step matches 0 if entity @a[scores={sr_in_arena=1..,sr_wave=2}] at ${nearest(`type=${markerId},tag=sr_arena_origin`)} run function sr_mc:arena/wave_advance_3`,
-      "execute if score #wave_adv sr_step matches 0 if entity @a[scores={sr_in_arena=1..,sr_wave=3}] run function sr_mc:arena/wave_advance_victory",
+      `execute if entity @a[tag=sr_tick_player,scores={sr_wave=1}] at ${nearest(`type=${markerId},tag=sr_tick_origin`)} run function sr_mc:arena/wave_advance_2`,
+      `execute if score #wave_adv sr_step matches 0 if entity @a[tag=sr_tick_player,scores={sr_wave=2}] at ${nearest(`type=${markerId},tag=sr_tick_origin`)} run function sr_mc:arena/wave_advance_3`,
+      "execute if score #wave_adv sr_step matches 0 if entity @a[tag=sr_tick_player,scores={sr_wave=3}] run function sr_mc:arena/wave_advance_victory",
     ]);
     addFn("arena/wave_advance_2", [
       "scoreboard players set #wave_adv sr_step 1",
@@ -2341,61 +2484,92 @@ export function buildDataPackFiles(band) {
   }
 
   const victoryBody = [
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_wave 4",
-    "execute as @a[scores={sr_in_arena=1..}] run scoreboard players set @s sr_victory_cd 100",
-    "playsound minecraft:ui.toast.challenge_complete player @a[scores={sr_in_arena=1..}] ~ ~ ~ 1.0 1.0",
-    "playsound minecraft:entity.player.levelup player @a[scores={sr_in_arena=1..}] ~ ~ ~ 0.9 1.1",
+    "execute as @a[tag=sr_tick_player] run scoreboard players set @s sr_wave 4",
+    "execute as @a[tag=sr_tick_player] run scoreboard players set @s sr_victory_cd 100",
+    "playsound minecraft:ui.toast.challenge_complete player @a[tag=sr_tick_player] ~ ~ ~ 1.0 1.0",
+    "playsound minecraft:entity.player.levelup player @a[tag=sr_tick_player] ~ ~ ~ 0.9 1.1",
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_tick_player]",
       "title",
       { text: "★ 制霸浮島戰場！", color: "gold", bold: true },
       band,
     ),
     titleCmd(
-      "@a[scores={sr_in_arena=1..}]",
+      "@a[tag=sr_tick_player]",
       "subtitle",
       { text: "5 秒後自動清除戰場並返回原位", color: "green" },
       band,
     ),
-    ...victoryMessages("@a[scores={sr_in_arena=1..}]", band),
+    ...victoryMessages("@a[tag=sr_tick_player]", band),
   ];
   if (useReturn) {
     addFn("arena/victory", [
-      "execute unless entity @a[scores={sr_in_arena=1..,sr_wave=3}] run return 0",
+      "execute unless entity @a[tag=sr_tick_player,scores={sr_wave=3}] run return 0",
       ...victoryBody,
     ]);
   } else {
     addFn("arena/victory", [
-      "execute if entity @a[scores={sr_in_arena=1..,sr_wave=3}] run function sr_mc:arena/victory_do",
+      "execute if entity @a[tag=sr_tick_player,scores={sr_wave=3}] run function sr_mc:arena/victory_do",
     ]);
     addFn("arena/victory_do", victoryBody);
   }
 
   addFn("arena/finish_return", [
-    "# Set sentinel -1 before calling leave to prevent tick spam if sr_return_pos is missing/unloaded",
+    "# Set sentinel -1 before calling leave to prevent tick spam if sr_return_pos/origin is missing or unloaded",
     "scoreboard players set @s sr_victory_cd -1",
     "function sr_mc:arena/leave",
   ]);
 
-  addFn("arena/cleanup_blocks", [
-    `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[tag=sr_arena_mob,distance=..24]`,
-    `execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[type=${markerId},tag=sr_arena_marker,distance=..24]`,
-    `execute at @e[type=${markerId},tag=sr_arena_origin] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air`,
-    `kill @e[type=${markerId},tag=sr_arena_origin]`,
+  addFn("arena/restore_and_clear_markers", [
+    "# Restore owner-scoped temporary blocks BEFORE deleting markers (active overlays first, then native melts)",
+    `tag @e[type=${markerId},tag=sr_target_marker] remove sr_target_marker`,
+    `execute as @e[type=${markerId},tag=sr_arena_marker] if score @s sr_arena_id = #target_arena_id sr_step run tag @s add sr_target_marker`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_wall_block] at @s run function sr_mc:world/expire_wall`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_ice_tile] at @s run function sr_mc:world/expire_ice`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_steam_tile] at @s run function sr_mc:world/expire_steam`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_vine_tile] at @s run function sr_mc:world/expire_vine`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_fire_tile] at @s run function sr_mc:world/expire_fire`,
+    `execute as @e[type=${markerId},tag=sr_target_marker,tag=sr_melt_tile] at @s run function sr_mc:world/expire_melt`,
+    `kill @e[type=${markerId},tag=sr_target_marker]`,
+    "tag @e[tag=sr_target_mob] remove sr_target_mob",
+    "execute as @e[tag=sr_arena_mob] if score @s sr_arena_id = #target_arena_id sr_step run tag @s add sr_target_mob",
+    "kill @e[tag=sr_target_mob]",
   ]);
+
+  addFn("arena/cleanup_blocks", [
+    "# Owner-scoped restoration runs BEFORE clearing the verified arena box or deleting the origin marker",
+    "function sr_mc:arena/restore_and_clear_markers",
+    `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    `execute as @e[type=${markerId},tag=sr_arena_origin] if score @s sr_arena_id = #target_arena_id sr_step run tag @s add sr_target_origin`,
+    `execute at @e[type=${markerId},tag=sr_target_origin] run fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air`,
+    `kill @e[type=${markerId},tag=sr_target_origin]`,
+  ]);
+
+  const tagLeaveTargets = [
+    ...tagTargetOriginByCaller,
+    `tag @e[type=${markerId},tag=sr_target_return] remove sr_target_return`,
+    `execute as @e[type=${markerId},tag=sr_return_pos] if score @s sr_arena_id = #target_arena_id sr_step run tag @s add sr_target_return`,
+  ];
+
+  const clearLeaveTempTags = [
+    `tag @e[type=${markerId},tag=sr_target_origin] remove sr_target_origin`,
+    `tag @e[type=${markerId},tag=sr_target_return] remove sr_target_return`,
+  ];
 
   const leaveBody = [
     "function sr_mc:arena/cleanup_blocks",
-    `execute at ${nearest(`type=${markerId},tag=sr_return_pos`)} run tp @s ~ ~ ~`,
-    `kill @e[type=${markerId},tag=sr_return_pos]`,
+    `execute at ${nearest(`type=${markerId},tag=sr_target_return`)} run tp @s ~ ~ ~`,
+    `kill @e[type=${markerId},tag=sr_target_return]`,
+    ...clearLeaveTempTags,
     "execute if score @s sr_blessing matches 3 run effect clear @s minecraft:speed",
     "scoreboard players set @s sr_blessing 0",
     "scoreboard players set @s sr_pick 0",
     "scoreboard players set @s sr_pick_ready 0",
     "scoreboard players set @s sr_in_arena 0",
+    "scoreboard players set @s sr_arena_id 0",
     "scoreboard players set @s sr_wave 0",
     "scoreboard players set @s sr_victory_cd 0",
-    "data merge storage sr_mc:state {active_arena:0b}",
+    `execute unless entity @e[type=${markerId},tag=sr_arena_origin] run data merge storage sr_mc:state {active_arena:0b}`,
     "playsound minecraft:entity.enderman.teleport player @s ~ ~ ~ 0.8 1.2",
     tellraw(
       "@s",
@@ -2408,20 +2582,38 @@ export function buildDataPackFiles(band) {
   ];
   if (useReturn) {
     addFn("arena/leave", [
-      "# Refuse tearing down the arena if return anchor is unloaded/missing",
-      `execute unless entity @e[type=${markerId},tag=sr_return_pos] run return run function sr_mc:arena/return_missing`,
+      "# Refuse tearing down the arena if owner's return anchor or arena origin is unloaded/missing",
+      ...tagLeaveTargets,
+      `execute unless entity @e[type=${markerId},tag=sr_target_return] run return run function sr_mc:arena/leave_return_missing`,
+      `execute unless entity @e[type=${markerId},tag=sr_target_origin] run return run function sr_mc:arena/leave_origin_missing`,
       ...leaveBody,
+    ]);
+    addFn("arena/leave_return_missing", [
+      ...clearLeaveTempTags,
+      "function sr_mc:arena/return_missing",
+    ]);
+    addFn("arena/leave_origin_missing", [
+      ...clearLeaveTempTags,
+      "function sr_mc:arena/origin_missing",
     ]);
   } else {
     addFn("arena/leave", [
-      "# Refuse tearing down the arena if return anchor is unloaded/missing",
+      "# Refuse tearing down the arena if owner's return anchor or arena origin is unloaded/missing",
+      ...tagLeaveTargets,
       "scoreboard players set #leave_ok sr_step 0",
-      `execute if entity @e[type=${markerId},tag=sr_return_pos] run function sr_mc:arena/leave_do`,
-      "execute if score #leave_ok sr_step matches 0 run function sr_mc:arena/return_missing",
+      `execute if entity @e[type=${markerId},tag=sr_target_return] if entity @e[type=${markerId},tag=sr_target_origin] run function sr_mc:arena/leave_do`,
+      "execute if score #leave_ok sr_step matches 0 run function sr_mc:arena/leave_missing",
     ]);
     addFn("arena/leave_do", [
       "scoreboard players set #leave_ok sr_step 1",
       ...leaveBody,
+    ]);
+    addFn("arena/leave_missing", [
+      "scoreboard players set #leave_has_ret sr_step 0",
+      `execute if entity @e[type=${markerId},tag=sr_target_return] run scoreboard players set #leave_has_ret sr_step 1`,
+      ...clearLeaveTempTags,
+      "execute if score #leave_has_ret sr_step matches 0 run function sr_mc:arena/return_missing",
+      "execute if score #leave_has_ret sr_step matches 1 run function sr_mc:arena/origin_missing",
     ]);
   }
 
@@ -2429,7 +2621,18 @@ export function buildDataPackFiles(band) {
     tellraw(
       "@s",
       {
-        text: "⚠ 找不到返回錨點（可能尚未載入或已被移除），已保留浮島以免跌落。請確認區塊已載入後再試。",
+        text: "⚠ 找不到你的返回錨點（可能尚未載入或已被移除），已保留浮島以免跌落。請確認區塊已載入後再試。",
+        color: "yellow",
+      },
+      band,
+    ),
+  ]);
+
+  addFn("arena/origin_missing", [
+    tellraw(
+      "@s",
+      {
+        text: "⚠ 找不到你的浮島戰場原點（區塊可能尚未載入），已保留你的返回錨點與狀態。請確認區塊已載入後再試。",
         color: "yellow",
       },
       band,

@@ -61,6 +61,7 @@ public final class SafeRestoreTracker<S> {
         public final EntryKind kind;
         public final S originalState;
         public final boolean arenaOwned;
+        public final int arenaId;
         public final boolean persistOpen;
         public final int fireRing;
         public int ticksRemaining;
@@ -72,6 +73,7 @@ public final class SafeRestoreTracker<S> {
             S originalState,
             int ticksRemaining,
             boolean arenaOwned,
+            int arenaId,
             boolean persistOpen,
             int fireRing
         ) {
@@ -80,6 +82,7 @@ public final class SafeRestoreTracker<S> {
             this.originalState = originalState;
             this.ticksRemaining = ticksRemaining;
             this.arenaOwned = arenaOwned;
+            this.arenaId = arenaId;
             this.persistOpen = persistOpen;
             this.fireRing = fireRing;
             this.spreadDone = false;
@@ -154,34 +157,113 @@ public final class SafeRestoreTracker<S> {
         boolean persistOpen,
         int fireRing
     ) {
+        track(dimId, x, y, z, kind, originalState, ticks, arenaOwned, 0, persistOpen, fireRing);
+    }
+
+    public void track(
+        int dimId,
+        int x,
+        int y,
+        int z,
+        EntryKind kind,
+        S originalState,
+        int ticks,
+        boolean arenaOwned,
+        int arenaId,
+        boolean persistOpen,
+        int fireRing
+    ) {
         PosKey key = new PosKey(dimId, x, y, z);
         if (kind == EntryKind.MELT_NATIVE) {
             if (!nativeMelts.containsKey(key)) {
-                nativeMelts.put(key, new Entry<S>(key, kind, originalState, ticks, arenaOwned, persistOpen, 0));
+                nativeMelts.put(key, new Entry<S>(key, kind, originalState, ticks, arenaOwned, arenaId, persistOpen, 0));
             }
             return;
         }
 
         Entry<S> existing = entries.get(key);
+        S savedOriginal = originalState;
         if (existing != null && existing.kind == kind) {
             existing.ticksRemaining = ticks;
         } else {
-            entries.put(key, new Entry<S>(key, kind, originalState, ticks, arenaOwned, persistOpen, fireRing));
+            // Preserve steamed water restoration when a temporary wall overrides an active steam tile.
+            if (existing != null && existing.kind == EntryKind.STEAM && !existing.persistOpen && kind == EntryKind.WALL && existing.originalState != null) {
+                savedOriginal = existing.originalState;
+            }
+            entries.put(key, new Entry<S>(key, kind, savedOriginal, ticks, arenaOwned, arenaId, persistOpen, fireRing));
         }
 
-        // Delay any underlying native ice/snow record so steam or temp ice resolves first.
+        // Delay any underlying native ice/snow record so steam, temp ice, or temp wall resolves first.
         Entry<S> melt = nativeMelts.get(key);
         if (melt != null) {
             if (kind == EntryKind.STEAM && melt.ticksRemaining < ElementalRules.TIMER_MELT) {
                 melt.ticksRemaining = ElementalRules.TIMER_MELT;
             } else if (kind == EntryKind.ICE_TEMP && melt.ticksRemaining < ElementalRules.TIMER_MELT_REFROZEN) {
                 melt.ticksRemaining = ElementalRules.TIMER_MELT_REFROZEN;
+            } else if (kind == EntryKind.WALL && melt.ticksRemaining < ElementalRules.TIMER_MELT_WALLED) {
+                melt.ticksRemaining = ElementalRules.TIMER_MELT_WALLED;
             }
         }
     }
 
     public Entry<S> remove(int dimId, int x, int y, int z) {
         return entries.remove(new PosKey(dimId, x, y, z));
+    }
+
+    public interface RestoreHandler<S> {
+        /**
+         * Attempt to restore the entry in the world.
+         * Returns true if the target chunk is loaded and handled (safe to remove),
+         * or false to retain the entry until the chunk reloads.
+         */
+        boolean tryRestore(Entry<S> entry);
+    }
+
+    /**
+     * Restores and removes only arena-owned entries whose target chunks are currently loaded,
+     * keeping unloaded entries retained (active overlays first, then native ice/snow melts).
+     */
+    public int restoreLoadedArenaOwned(int arenaId, RestoreHandler<S> handler) {
+        int restored = 0;
+        restored += restoreMapByArenaId(entries, arenaId, handler);
+        restored += restoreMapByArenaId(nativeMelts, arenaId, handler);
+        return restored;
+    }
+
+    private int restoreMapByArenaId(Map<PosKey, Entry<S>> map, int arenaId, RestoreHandler<S> handler) {
+        int restored = 0;
+        Iterator<Map.Entry<PosKey, Entry<S>>> it = map.entrySet().iterator();
+        while (it.hasNext()) {
+            Entry<S> e = it.next().getValue();
+            if (e.arenaOwned && e.arenaId == arenaId && handler.tryRestore(e)) {
+                it.remove();
+                restored += 1;
+            }
+        }
+        return restored;
+    }
+
+    /**
+     * Drains all arena-owned entries belonging to the specified arenaId so callers can
+     * restore temporary overlays (active entries first) before native ice/snow melts
+     * and before deleting arena blocks.
+     */
+    public List<Entry<S>> drainArenaOwned(int arenaId) {
+        List<Entry<S>> drained = new ArrayList<Entry<S>>();
+        drainMapByArenaId(entries, arenaId, drained);
+        drainMapByArenaId(nativeMelts, arenaId, drained);
+        return drained;
+    }
+
+    private void drainMapByArenaId(Map<PosKey, Entry<S>> map, int arenaId, List<Entry<S>> out) {
+        Iterator<Map.Entry<PosKey, Entry<S>>> it = map.entrySet().iterator();
+        while (it.hasNext()) {
+            Entry<S> e = it.next().getValue();
+            if (e.arenaOwned && e.arenaId == arenaId) {
+                out.add(e);
+                it.remove();
+            }
+        }
     }
 
     public void clearArenaOwned(int dimId, int originX, int originY, int originZ, int radius) {

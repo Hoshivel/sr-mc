@@ -595,13 +595,15 @@ function main() {
 
     // (f) Arena overwrite guard, sky clearance check, and return anchor safety.
     const tryStart = getFn("arena/try_start");
-    const tryStartNew = band.returnMode === "return_run" ? tryStart : getFn("arena/try_start_new");
+    const tryStartNew = band.returnMode === "return_run" ? tryStart : getFn("arena/try_start_sky");
     assert.ok(tryStart.includes("sr_mc:arena/busy") || getFn("arena/try_start_busy").includes("sr_mc:arena/busy"));
     assert.ok(tryStartNew.includes("sr_mc:arena/check_sky"));
     const leaveFn = getFn("arena/leave");
     assert.ok(
-      leaveFn.includes("sr_return_pos") && leaveFn.includes("sr_mc:arena/return_missing"),
-      `arena/leave must refuse teardown if sr_return_pos is missing in ${target.filename}`,
+      leaveFn.includes("sr_return_pos") && leaveFn.includes("sr_mc:arena/return_missing") ||
+        (leaveFn.includes("sr_return_pos") && leaveFn.includes("sr_mc:arena/leave_return_missing") && getFn("arena/leave_return_missing").includes("sr_mc:arena/return_missing")) ||
+        (leaveFn.includes("sr_return_pos") && leaveFn.includes("sr_mc:arena/leave_missing") && getFn("arena/leave_missing").includes("sr_mc:arena/return_missing")),
+      `arena/leave must refuse teardown if owner's sr_return_pos is missing in ${target.filename}`,
     );
 
     // (g) Safe-mode persistence wired across frost, wall, vine, and steam.
@@ -666,7 +668,7 @@ function main() {
         }
       }
     }
-    assert.equal(arenaBuildCmds.length, 57, `Expected 57 fill/setblock commands in ${buildFnName} for ${target.filename}`);
+    assert.equal(arenaBuildCmds.length, 59, `Expected 59 fill/setblock commands in ${buildFnName} for ${target.filename}`);
     assert.equal(arenaCleanupCmds.length, 1);
 
     const clearAirTag = JSON.parse(entries.get(`data/sr_mc/${blockTagDir}/clear_air.json`).toString("utf8"));
@@ -809,24 +811,55 @@ function main() {
     assert.ok(tryStartNew.includes("execute align xyz positioned ~0.5 ~24 ~0.5 run function sr_mc:arena/check_sky"));
     assert.ok(startNewFn.includes("execute align xyz positioned ~0.5 ~24 ~0.5 run summon " + markerId));
 
-    // (k) Arena marker isolation.
+    // (k) Arena marker isolation & cleanup ordering (restore BEFORE deleting markers or clearing box).
     const cleanupFn = getFn("arena/cleanup_blocks");
     const restartFn = band.returnMode === "return_run" ? getFn("arena/restart_existing") : getFn("arena/restart_loaded");
+    const restoreAndClearFn = getFn("arena/restore_and_clear_markers");
     for (const fnBody of [restartFn, cleanupFn]) {
       for (const tempTag of ["sr_wall_block", "sr_fire_tile", "sr_steam_tile", "sr_ice_tile", "sr_vine_tile", "sr_melt_tile"]) {
         assert.equal(fnBody.includes(`kill @e[type=${markerId},tag=${tempTag}]`), false);
       }
-      assert.ok(fnBody.includes(`execute at @e[type=${markerId},tag=sr_arena_origin] run kill @e[type=${markerId},tag=sr_arena_marker,distance=..24]`));
+      assert.ok(
+        fnBody.includes("function sr_mc:arena/restore_and_clear_markers"),
+        `Cleanup/restart must invoke restore_and_clear_markers in ${target.filename}`,
+      );
+    }
+    const idxRestoreCall = cleanupFn.indexOf("function sr_mc:arena/restore_and_clear_markers");
+    const idxFillAir = cleanupFn.indexOf("fill ~-11 ~-4 ~-11 ~11 ~9 ~11 minecraft:air");
+    const idxKillOrigin = cleanupFn.indexOf(`kill @e[type=${markerId},tag=sr_target_origin]`);
+    assert.ok(
+      idxRestoreCall >= 0 && idxFillAir > idxRestoreCall && idxKillOrigin > idxFillAir,
+      `cleanup_blocks must restore markers -> fill verified 23x14x23 -> kill target origin in ${target.filename}`,
+    );
+    const expireOrder = [
+      "world/expire_wall",
+      "world/expire_ice",
+      "world/expire_steam",
+      "world/expire_vine",
+      "world/expire_fire",
+      "world/expire_melt",
+      `kill @e[type=${markerId},tag=sr_target_marker]`,
+    ];
+    let prevPos = -1;
+    for (const step of expireOrder) {
+      const pos = restoreAndClearFn.indexOf(step);
+      assert.ok(pos > prevPos, `restore_and_clear_markers out of order at "${step}" in ${target.filename}`);
+      prevPos = pos;
     }
 
-    // (l) Native ice/snow melt restoration coverage.
+    // (l) Native ice/snow melt restoration coverage (including monotonic delays and wall interaction).
     const iceTag = JSON.parse(entries.get(`data/sr_mc/${blockTagDir}/ice_blocks.json`).toString("utf8"));
     const markMeltSafeFn = band.returnMode === "return_run" ? getFn("reactions/mark_melt_safe") : getFn("reactions/mark_melt_safe_spawn");
     const expireMeltFn = getFn("world/expire_melt");
     const steamFromWaterFn = getFn("reactions/steam_from_water");
     const markIceTempFn = getFn("runes/frost/mark_ice_temp");
-    assert.ok(steamFromWaterFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 180`));
-    assert.ok(markIceTempFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] run scoreboard players set @s sr_timer 220`));
+    const markAirTempFn = getFn("runes/wall/mark_air_temp");
+    const markWaterTempFn = getFn("runes/wall/mark_water_temp");
+    assert.ok(steamFromWaterFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..179 run scoreboard players set @s sr_timer 180`));
+    assert.ok(markIceTempFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..219 run scoreboard players set @s sr_timer 220`));
+    assert.ok(markWaterTempFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..259 run scoreboard players set @s sr_timer 260`));
+    assert.ok(markAirTempFn.includes(`execute as @e[type=${markerId},tag=sr_steam_tile,tag=sr_was_water,distance=..0.7] if score @s sr_timer matches ..249 run scoreboard players set @s sr_timer 250`));
+    assert.ok(markAirTempFn.includes(`execute as @e[type=${markerId},tag=sr_melt_tile,distance=..0.7] if score @s sr_timer matches ..259 run scoreboard players set @s sr_timer 260`));
     for (const blockId of iceTag.values) {
       const tagName = `sr_was_${blockId.replace(/^minecraft:/, "")}`;
       assert.ok(markMeltSafeFn.includes(`if block ~ ~ ~ ${blockId} `) && markMeltSafeFn.includes(`add ${tagName}`));
@@ -910,7 +943,222 @@ function main() {
     const aboutFn = getFn("trigger/about");
     assert.ok(aboutFn.includes("0.3.0") && aboutFn.includes("utm_medium=chat") && aboutFn.includes("sr-mini") && aboutFn.includes("sr-wallpaper"));
 
-    checks += 38 + flammableTag.values.length * 3 + iceTag.values.length * 2;
+    // (p) Blocker 1: Wall raycast & placement strictly clamped inside caster's verified 23x14x23 arena bounds.
+    const wallCastFn = getFn("runes/wall/cast");
+    const wallBindFn = getFn("runes/wall/bind_cast_origin");
+    const wallStepFn = band.returnMode === "return_run" ? getFn("runes/wall/step") : getFn("runes/wall/step_body");
+    const wallPlaceFn = band.returnMode === "return_run" ? getFn("runes/wall/place_block") : getFn("runes/wall/place_block_open");
+    assert.ok(wallCastFn.includes("sr_mc:runes/wall/bind_cast_origin") && wallCastFn.includes("remove sr_cast_origin") && wallCastFn.includes("remove sr_wall_in_arena"));
+    assert.ok(wallBindFn.includes("tag @s add sr_wall_in_arena") && wallBindFn.includes("if score @s sr_arena_id = #cast_arena_id sr_step run tag @s add sr_cast_origin"));
+    assert.ok(
+      wallStepFn.includes("scoreboard players set #wall_oob sr_step 0") &&
+        wallStepFn.includes(`align xyz positioned ~-11 ~-7.5 ~-11 unless entity @e[type=${markerId},tag=sr_cast_origin,dx=22,dy=11,dz=22] run scoreboard players set #wall_oob sr_step 1`) &&
+        wallStepFn.includes("execute if score #wall_oob sr_step matches 1 run function sr_mc:runes/wall/impact"),
+      `wall/step must clamp via #wall_oob flag without shifting impact position in ${target.filename}`,
+    );
+    assert.ok(
+      wallPlaceFn.includes("scoreboard players set #wall_block_ok sr_step 1") &&
+        wallPlaceFn.includes(`align xyz positioned ~-11 ~-9.5 ~-11 unless entity @e[type=${markerId},tag=sr_cast_origin,dx=22,dy=13,dz=22] run scoreboard players set #wall_block_ok sr_step 0`) &&
+        wallPlaceFn.includes("execute if score #wall_block_ok sr_step matches 1 if block ~ ~ ~ minecraft:air"),
+      `wall/place_block must clamp placement strictly inside verified arena bounds in ${target.filename}`,
+    );
+    // Geometry check for Minecraft AABB selector boxes (strict < / > around integer-centered origin (0.5, 24, 0.5)).
+    const originTest = { x: 0.5, y: 24.0, z: 0.5 };
+    const inMcSelectorBox = (bx, by, bz, oxOff, oyOff, ozOff, dx, dy, dz, pt) => {
+      const minX = bx + oxOff;
+      const minY = by + oyOff;
+      const minZ = bz + ozOff;
+      return (
+        pt.x > minX && pt.x < minX + dx + 1 &&
+        pt.y > minY && pt.y < minY + dy + 1 &&
+        pt.z > minZ && pt.z < minZ + dz + 1
+      );
+    };
+    const canPlaceWallBlock = (rx, ry, rz) =>
+      inMcSelectorBox(rx, 24 + ry, rz, -11, -9.5, -11, 22, 13, 22, originTest);
+    assert.equal(canPlaceWallBlock(-11, -4, -11), true);
+    assert.equal(canPlaceWallBlock(11, 9, 11), true);
+    assert.equal(canPlaceWallBlock(-12, 0, 0), false);
+    assert.equal(canPlaceWallBlock(12, 0, 0), false);
+    assert.equal(canPlaceWallBlock(0, -5, 0), false);
+    assert.equal(canPlaceWallBlock(0, 10, 0), false);
+    assert.equal(canPlaceWallBlock(0, 11, 0), false);
+    assert.equal(canPlaceWallBlock(0, 12, 0), false);
+    assert.equal(canPlaceWallBlock(0, 0, -12), false);
+    assert.equal(canPlaceWallBlock(0, 0, 12), false);
+    // Simulate standing at (-7, 1, 0) looking straight up (eye 2.62, jumping eye 3.87).
+    for (const startEyeY of [2.62, 3.87]) {
+      let ry = startEyeY;
+      for (let step = 1; step <= 8; step++) {
+        ry += 1;
+        const by = Math.floor(24 + ry);
+        const insideStep = inMcSelectorBox(-7, by, 0, -11, -7.5, -11, 22, 11, 22, originTest);
+        if (!insideStep || step === 8) {
+          const impactY = Math.floor(ry + 0.2);
+          for (const dy of [0, 1, 2]) {
+            const placedRelY = impactY + dy;
+            if (canPlaceWallBlock(-7, placedRelY, 0)) {
+              assert.ok(placedRelY >= -4 && placedRelY <= 9, `Wall brick leaked to rel y=${placedRelY}`);
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // (q) Blocker 2: River water containment (full orthogonal flood-fill from every water block).
+    const arenaWorld = new Map();
+    for (const cmd of arenaBuildCmds) {
+      if (cmd.kind === "fill") {
+        for (let x = Math.min(cmd.x1, cmd.x2); x <= Math.max(cmd.x1, cmd.x2); x++) {
+          for (let y = Math.min(cmd.y1, cmd.y2); y <= Math.max(cmd.y1, cmd.y2); y++) {
+            for (let z = Math.min(cmd.z1, cmd.z2); z <= Math.max(cmd.z1, cmd.z2); z++) {
+              arenaWorld.set(`${x},${y},${z}`, cmd.block);
+            }
+          }
+        }
+      } else {
+        arenaWorld.set(`${cmd.x1},${cmd.y1},${cmd.z1}`, cmd.block);
+      }
+    }
+    const isAirLike = (blk) => !blk || blk === "minecraft:air" || blk === "minecraft:cave_air";
+    const waterQueue = [];
+    const waterSeen = new Set();
+    for (let x = -2; x <= 2; x++) {
+      for (const z of [-10, 10]) {
+        assert.equal(arenaWorld.get(`${x},0,${z}`), "minecraft:water", `Expected river edge water at (${x},0,${z})`);
+        const outerZ = z < 0 ? -11 : 11;
+        assert.equal(arenaWorld.get(`${x},0,${outerZ}`), "minecraft:stone_bricks", `Expected stone_bricks cap at (${x},0,${outerZ})`);
+        assert.equal(arenaWorld.get(`${x},-1,${outerZ}`), "minecraft:stone_bricks", `Expected stone_bricks support at (${x},-1,${outerZ})`);
+      }
+    }
+    for (const [k, v] of arenaWorld.entries()) {
+      if (v === "minecraft:water") {
+        waterQueue.push(k);
+        waterSeen.add(k);
+      }
+    }
+    assert.ok(waterQueue.length > 0);
+    while (waterQueue.length > 0) {
+      const key = waterQueue.shift();
+      const [wx, wy, wz] = key.split(",").map(Number);
+      assert.ok(wx >= -2 && wx <= 2 && wy === 0 && wz >= -10 && wz <= 10, `Water leaked to (${wx},${wy},${wz}) in ${target.filename}`);
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) {
+        const nx = wx + dx;
+        const ny = wy + dy;
+        const nz = wz + dz;
+        const nk = `${nx},${ny},${nz}`;
+        if (waterSeen.has(nk)) continue;
+        const nblk = arenaWorld.get(nk);
+        assert.equal(isAirLike(nblk), false, `Open air leak adjacent to water at (${nx},${ny},${nz}) from (${wx},${wy},${wz}) in ${target.filename}`);
+        if (nblk === "minecraft:water") {
+          waterSeen.add(nk);
+          waterQueue.push(nk);
+        }
+      }
+    }
+
+    // (r) Blocker 3: Tick-by-tick simulation of all 6 native ice/snow blocks + wall/steam/refreeze interactions.
+    for (const nativeBlock of iceTag.values) {
+      const simTimeline = (events) => {
+        let block = nativeBlock;
+        let wallTimer = null;
+        let wallWasWater = false;
+        let iceTimer = null;
+        let steamTimer = null;
+        let steamWasWater = false;
+        let meltTimer = null;
+        let meltOrig = null;
+        for (let t = 0; t <= 700; t++) {
+          const ev = events[t];
+          if (ev === "melt" && iceTag.values.includes(block)) {
+            if (meltTimer === null) {
+              meltTimer = 180;
+              meltOrig = block;
+            }
+            block = "minecraft:water";
+          } else if (ev === "steam" && block === "minecraft:water") {
+            block = "minecraft:air";
+            if (steamTimer === null) {
+              steamTimer = 100;
+              steamWasWater = true;
+            }
+            if (meltTimer !== null && meltTimer <= 179) meltTimer = 180;
+          } else if (ev === "frost" && block === "minecraft:water") {
+            block = "minecraft:packed_ice";
+            if (iceTimer === null) iceTimer = 200;
+            if (meltTimer !== null && meltTimer <= 219) meltTimer = 220;
+          } else if (ev === "wall" && wallTimer === null) {
+            if (block === "minecraft:water") {
+              block = "minecraft:stone_bricks";
+              wallTimer = 240;
+              wallWasWater = true;
+              if (meltTimer !== null && meltTimer <= 259) meltTimer = 260;
+            } else if (block === "minecraft:air") {
+              block = "minecraft:stone_bricks";
+              wallTimer = 240;
+              wallWasWater = false;
+              if (steamTimer !== null && steamWasWater && steamTimer <= 249) steamTimer = 250;
+              if (meltTimer !== null && meltTimer <= 259) meltTimer = 260;
+            }
+          }
+          if (wallTimer !== null && --wallTimer === 0) {
+            if (block === "minecraft:stone_bricks") block = wallWasWater ? "minecraft:water" : "minecraft:air";
+            wallTimer = null;
+          }
+          if (iceTimer !== null && --iceTimer === 0) {
+            if (block === "minecraft:packed_ice" || block === "minecraft:blue_ice") block = "minecraft:water";
+            iceTimer = null;
+          }
+          if (steamTimer !== null && --steamTimer === 0) {
+            if (steamWasWater && block === "minecraft:air") block = "minecraft:water";
+            steamTimer = null;
+          }
+          if (meltTimer !== null && --meltTimer === 0) {
+            if (block === "minecraft:water" || block === "minecraft:air") block = meltOrig;
+            meltTimer = null;
+          }
+        }
+        return block;
+      };
+      // Melt -> wall at t=50 and t=179 -> restores exact native ice/snow.
+      assert.equal(simTimeline({ 0: "melt", 50: "wall" }), nativeBlock, `melt->wall(50) lost ${nativeBlock}`);
+      assert.equal(simTimeline({ 0: "melt", 179: "wall" }), nativeBlock, `melt->wall(179) lost ${nativeBlock}`);
+      // Melt -> steam(10) -> wall in air(50) -> restores air -> water -> native ice/snow.
+      assert.equal(simTimeline({ 0: "melt", 10: "steam", 50: "wall" }), nativeBlock, `melt->steam->wall lost ${nativeBlock}`);
+      // Melt -> wall(50) -> wall expires(290) -> frost refreeze(300) -> restores native ice/snow.
+      assert.equal(simTimeline({ 0: "melt", 50: "wall", 300: "frost" }), nativeBlock, `melt->wall->frost lost ${nativeBlock}`);
+      // Melt -> wall(50) -> recast wall(295) after wall #1 expires -> restores native ice/snow.
+      assert.equal(simTimeline({ 0: "melt", 50: "wall", 295: "wall" }), nativeBlock, `melt->wall->recast wall lost ${nativeBlock}`);
+    }
+
+    // (s) Blocker 4: Multiplayer per-arena / per-owner isolation.
+    assert.ok(declaredObjectives.has("sr_owner_id") && declaredObjectives.has("sr_arena_id") && declaredObjectives.has("sr_prev_mobs"));
+    assert.ok(getFn("player/init").includes("sr_mc:player/assign_id") && getFn("player/init").includes("scoreboard players set @s sr_arena_id 0"));
+    assert.ok(getFn("arena/check_overlap").includes("positioned ~-22.5 ~-13.5 ~-22.5 if entity") && getFn("arena/check_overlap").includes("dx=44,dy=26,dz=44"));
+    assert.ok(getFn("arena/try_start_replay").includes("sr_target_origin") && getFn("arena/try_start_replay").includes("sr_mc:arena/busy"));
+    assert.ok(getFn("arena/tick").includes("sr_mc:arena/tick_one"));
+    assert.ok(getFn("arena/tick_one").includes("sr_prev_mobs") && getFn("arena/tick_one").includes("sr_tick_arena_id".replace("sr_tick_arena_id", "#tick_arena_id")));
+    assert.ok(getFn("world/bind_arena_marker").includes("scoreboard players operation @s sr_arena_id = #cast_arena_id sr_step"));
+    assert.ok(spreadChild.includes("#spread_arena_id sr_step"));
+    const leaveCheckText = band.returnMode === "return_run" ? getFn("arena/leave") : getFn("arena/leave");
+    assert.ok(leaveCheckText.includes("sr_target_return") && leaveCheckText.includes("sr_target_origin"));
+    assert.ok(leaveBodyFn.includes(`execute unless entity @e[type=${markerId},tag=sr_arena_origin] run data merge storage sr_mc:state {active_arena:0b}`));
+    // Ensure NO unscoped global kills remain on shared arena/return/mob/marker tags.
+    for (const [entryPath, data] of entries.entries()) {
+      if (!entryPath.endsWith(".mcfunction")) continue;
+      const text = data.toString("utf8");
+      for (const forbiddenKill of [
+        `kill @e[type=${markerId},tag=sr_arena_origin]`,
+        `kill @e[type=${markerId},tag=sr_return_pos]`,
+        `kill @e[tag=sr_arena_mob]`,
+        `kill @e[type=${markerId},tag=sr_arena_marker]`,
+      ]) {
+        assert.equal(text.includes(forbiddenKill), false, `Unscoped multiplayer kill "${forbiddenKill}" in ${target.filename}:${entryPath}`);
+      }
+    }
+
+    checks += 95 + flammableTag.values.length * 3 + iceTag.values.length * 7;
   }
 
   // 8. Public repository boundary scan across all source files.
