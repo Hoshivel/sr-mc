@@ -88,4 +88,58 @@ public class ArenaSpecTest {
             );
         }
     }
+
+    @Test
+    public void boundsAndOverlapCheckExactArenaFootprint() {
+        assertTrue(ArenaSpec.isInsideBounds(100, 88, 100, 89, 84, 89));
+        assertTrue(ArenaSpec.isInsideBounds(100, 88, 100, 111, 97, 111));
+        assertFalse(ArenaSpec.isInsideBounds(100, 88, 100, 100, 98, 100));
+        assertFalse(ArenaSpec.isInsideBounds(100, 88, 100, 88, 88, 100));
+        assertFalse(ArenaSpec.isInsideBounds(100, 88, 100, 100, 88, 112));
+
+        assertTrue(ArenaSpec.overlaps(0, 88, 0, 22, 88, 0));
+        assertFalse(ArenaSpec.overlaps(0, 88, 0, 23, 88, 0));
+        assertTrue(ArenaSpec.overlaps(0, 88, 0, 0, 101, 0));
+        assertFalse(ArenaSpec.overlaps(0, 88, 0, 0, 102, 0));
+    }
+
+    @Test
+    public void riverWaterIsFullyContainedWithinArenaSurface() {
+        Map<String, ArenaSpec.BlockKind> world = new HashMap<String, ArenaSpec.BlockKind>();
+        for (ArenaSpec.RegionFill f : ArenaSpec.FILLS) {
+            for (int x = f.x1; x <= f.x2; x++) {
+                for (int y = f.y1; y <= f.y2; y++) {
+                    for (int z = f.z1; z <= f.z2; z++) {
+                        world.put(x + "," + y + "," + z, f.kind);
+                    }
+                }
+            }
+        }
+        for (ArenaSpec.SingleBlock s : ArenaSpec.SINGLES) {
+            world.put(s.x + "," + s.y + "," + s.z, s.kind);
+        }
+        for (int x = -2; x <= 2; x++) {
+            assertEquals(ArenaSpec.BlockKind.STONE_BRICKS, world.get(x + ",0,-11"));
+            assertEquals(ArenaSpec.BlockKind.STONE_BRICKS, world.get(x + ",-1,-11"));
+            assertEquals(ArenaSpec.BlockKind.STONE_BRICKS, world.get(x + ",0,11"));
+            assertEquals(ArenaSpec.BlockKind.STONE_BRICKS, world.get(x + ",-1,11"));
+        }
+        int[][] dirs = new int[][]{{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}};
+        for (Map.Entry<String, ArenaSpec.BlockKind> e : world.entrySet()) {
+            if (e.getValue() != ArenaSpec.BlockKind.WATER) continue;
+            String[] p = e.getKey().split(",");
+            int x = Integer.parseInt(p[0]);
+            int y = Integer.parseInt(p[1]);
+            int z = Integer.parseInt(p[2]);
+            for (int[] d : dirs) {
+                ArenaSpec.BlockKind n = world.get((x + d[0]) + "," + (y + d[1]) + "," + (z + d[2]));
+                assertNotNull("Water adjacent to void at " + (x + d[0]) + "," + (y + d[1]) + "," + (z + d[2]), n);
+                assertNotEquals(
+                    "Water adjacent to air at " + (x + d[0]) + "," + (y + d[1]) + "," + (z + d[2]),
+                    ArenaSpec.BlockKind.AIR,
+                    n
+                );
+            }
+        }
+    }
 }
