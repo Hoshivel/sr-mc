@@ -63,14 +63,26 @@ const LEGACY_ARENA_TOKENS = [
   'data/sr/functions',
 ];
 
+const DEVBOX_PATH_LEAKS = [
+  '/home/' + 'antigravity',
+  '.gem' + 'ini',
+];
+
 const files = walk(ROOT);
 for (const f of files) {
   const rel = path.relative(ROOT, f).split(path.sep).join('/');
   if (f.endsWith('.mcfunction')) fail(`Forbidden .mcfunction file: ${rel}`);
   if (f.endsWith('.zip') && !rel.startsWith('docs/')) fail(`Forbidden .zip file: ${rel}`);
 
-  if (/\.(java|kt|kts|gradle|mjs|json|toml|info|yml|yaml|md)$/i.test(f)) {
+  if (/\.(java|kt|kts|gradle|mjs|sh|json|toml|info|yml|yaml|md)$/i.test(f)) {
     const content = fs.readFileSync(f, 'utf8');
+    if (rel !== 'scripts/test-assets-and-sources.mjs') {
+      for (const leak of DEVBOX_PATH_LEAKS) {
+        if (content.includes(leak)) {
+          fail(`Forbidden devbox path leak "${leak}" in ${rel}`);
+        }
+      }
+    }
     if (rel.endsWith('.java') && !rel.includes('/test/')) {
       if (/\bimport\s+java\.awt\b/.test(content) || /\bimport\s+javax\.imageio\b/.test(content)) {
         fail(`Forbidden AWT/ImageIO import in ${rel}`);
