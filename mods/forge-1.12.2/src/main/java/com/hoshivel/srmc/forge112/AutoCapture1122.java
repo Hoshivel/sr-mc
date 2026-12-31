@@ -179,6 +179,19 @@ public class AutoCapture1122 {
             }
         }
         world.setBlockState(tablePos, SrMcMod.ASTRAL_TABLE_BLOCK.getDefaultState(), 3);
+        net.minecraft.tileentity.TileEntity te = world.getTileEntity(tablePos);
+        if (te instanceof AstralTableTileEntity) {
+            AstralWorldState showcase = new AstralWorldState();
+            showcase.applyPreset(0);
+            showcase.setStructure(4, 3, AstralWorldState.STRUCTURE_BRIDGE);
+            showcase.setStructure(2, 2, AstralWorldState.STRUCTURE_SHRINE);
+            showcase.setStructure(5, 4, AstralWorldState.STRUCTURE_CAMPFIRE);
+            showcase.setStructure(1, 5, AstralWorldState.STRUCTURE_TOWER);
+            showcase.setStructure(6, 2, AstralWorldState.STRUCTURE_PORTAL);
+            showcase.setClearedNodes(6);
+            showcase.setBlessingId(6);
+            ((AstralTableTileEntity) te).setWorldState(showcase);
+        }
         world.setWorldTime(6000L);
 
         player.inventory.setInventorySlotContents(0, new ItemStack(SrMcMod.ASTRAL_TABLE_ITEM));

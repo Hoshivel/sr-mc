@@ -12,10 +12,30 @@ import net.minecraft.tileentity.TileEntity;
  */
 public class AstralTableTileEntity extends TileEntity {
     private static final String TAG_STATE = "AstralState";
+    private static final String TAG_LAST_REWARD = "LastRewardMs";
+
     private AstralWorldState worldState = new AstralWorldState();
+    private long lastRewardMs = 0L;
 
     public AstralWorldState getWorldState() {
         return worldState;
+    }
+
+    public long getLastRewardMs() {
+        return lastRewardMs;
+    }
+
+    public void setLastRewardMs(long lastRewardMs) {
+        this.lastRewardMs = Math.max(0L, lastRewardMs);
+        markDirty();
+    }
+
+    public void setWorldState(AstralWorldState state) {
+        if (state == null) {
+            return;
+        }
+        this.worldState = state.copy();
+        syncToClients();
     }
 
     public void setEncodedState(String encoded) {
@@ -23,16 +43,21 @@ public class AstralTableTileEntity extends TileEntity {
             return;
         }
         this.worldState = AstralWorldState.decode(encoded);
-        markDirty();
-        if (this.world != null && !this.world.isRemote) {
-            IBlockState state = this.world.getBlockState(this.pos);
-            this.world.notifyBlockUpdate(this.pos, state, state, 3);
-        }
+        syncToClients();
+    }
+
+    public void projectBiome(int biomeId) {
+        this.worldState.applyMcBiome(biomeId);
+        syncToClients();
     }
 
     public void cyclePreset() {
         int next = (worldState.getPresetIndex() + 1) % AstralWorldState.PRESET_NAMES.length;
         worldState.applyPreset(next);
+        syncToClients();
+    }
+
+    private void syncToClients() {
         markDirty();
         if (this.world != null && !this.world.isRemote) {
             IBlockState state = this.world.getBlockState(this.pos);
@@ -44,6 +69,7 @@ public class AstralTableTileEntity extends TileEntity {
     public NBTTagCompound writeToNBT(NBTTagCompound compound) {
         super.writeToNBT(compound);
         compound.setString(TAG_STATE, worldState.encode());
+        compound.setLong(TAG_LAST_REWARD, lastRewardMs);
         return compound;
     }
 
@@ -55,6 +81,9 @@ public class AstralTableTileEntity extends TileEntity {
             if (AstralWorldState.isValidEncoded(raw)) {
                 this.worldState = AstralWorldState.decode(raw);
             }
+        }
+        if (compound.hasKey(TAG_LAST_REWARD)) {
+            this.lastRewardMs = Math.max(0L, compound.getLong(TAG_LAST_REWARD));
         }
     }
 

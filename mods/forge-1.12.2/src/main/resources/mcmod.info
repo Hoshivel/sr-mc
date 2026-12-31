@@ -3,7 +3,7 @@
     "modid": "sr_mc",
     "name": "Shattered Realms: Astral Sandbox",
     "description": "Placeable Astral Sandbox Table with a floating 3D holographic diorama, Astral Astrolabe, Elemental Stylus, /sr command, and K hotkey launching the 2.5D Expedition, Constellation Map, God Sandbox, and Reaction Codex. Demo: https://demo.sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "mcversion": "1.12.2",
     "url": "https://sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1",
     "authorList": ["Hoshivel"],

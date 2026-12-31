@@ -1,9 +1,14 @@
 package com.hoshivel.srmc.core;
 
 /**
- * Mode 3: Animated 5x5 elemental reaction theater and official UTM portal cards.
+ * Mode 3: Dual-tab Astral Codex & Elemental Alchemy Trials.
+ * Tab 0 (TAB_CODEX): Animated 5x5 elemental reaction theater and official UTM portal cards.
+ * Tab 1 (TAB_TRIALS): 8 playable Elemental Alchemy puzzle trials powered by AlchemyTrialEngine.
  */
 public final class AstralReactionTheater {
+    public static final int TAB_CODEX = 0;
+    public static final int TAB_TRIALS = 1;
+
     public static final class ReactionDemo {
         public final String labelKey;
         public final int baseTerrain;
@@ -26,7 +31,8 @@ public final class AstralReactionTheater {
         public final String labelKey;
         public final String url;
         public final int accentArgb;
-        public final int iconX, iconY;
+        public final int iconX;
+        public final int iconY;
 
         public PortalCard(String labelKey, String url, int accentArgb, int iconX, int iconY) {
             this.labelKey = labelKey;
@@ -53,7 +59,33 @@ public final class AstralReactionTheater {
             new PortalCard("portal.issues", SrConstants.URL_ISSUES, 0xFFFF8C24, 14, 4),
     };
 
+    public int tab = TAB_CODEX;
     public int activeReaction = 0;
+    public final AlchemyTrialEngine trials;
+
+    public AstralReactionTheater() {
+        this(null);
+    }
+
+    public AstralReactionTheater(AstralWorldState linkedWorld) {
+        this.trials = new AlchemyTrialEngine(linkedWorld);
+    }
+
+    public void bindWorld(AstralWorldState linkedWorld) {
+        this.trials.bindWorld(linkedWorld);
+    }
+
+    public void setTab(int tab) {
+        this.tab = (tab == TAB_TRIALS) ? TAB_TRIALS : TAB_CODEX;
+    }
+
+    public void toggleTab() {
+        this.tab = (this.tab == TAB_CODEX) ? TAB_TRIALS : TAB_CODEX;
+    }
+
+    public boolean isTrialsTab() {
+        return this.tab == TAB_TRIALS;
+    }
 
     public void selectReaction(int idx) {
         if (idx >= 0 && idx < REACTIONS.length) {
@@ -61,8 +93,17 @@ public final class AstralReactionTheater {
         }
     }
 
+    public void update(float dt) {
+        trials.update(dt);
+    }
+
+    public AstralWorldState getActiveBoard(float timeSeconds) {
+        return tab == TAB_TRIALS ? trials.board : buildStage(timeSeconds);
+    }
+
     public AstralWorldState buildStage(float timeSeconds) {
         AstralWorldState s = new AstralWorldState();
+        s.clearStructures();
         ReactionDemo r = REACTIONS[activeReaction];
         float phase = (timeSeconds % 3.6f) / 3.6f;
         for (int y = 0; y < AstralWorldState.SIZE; y++) {

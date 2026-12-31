@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "1.0.0"
+version = "2.0.0"
 
 base {
-    archivesName.set("sr-mc-1.0.0-mc1.12.2-forge-mod")
+    archivesName.set("sr-mc-2.0.0-mc1.12.2-forge-mod")
 }
 
 java {
@@ -68,9 +68,13 @@ tasks.processResources {
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-1.0.0-mc1.12.2-forge-mod")
+    val includeAutoCapture = !System.getProperty("srmc.autoCaptureDir").isNullOrBlank()
+    inputs.property("includeAutoCapture", includeAutoCapture)
+    archiveBaseName.set("sr-mc-2.0.0-mc1.12.2-forge-mod")
     archiveVersion.set("")
-    exclude("**/AutoCapture*.class")
+    if (!includeAutoCapture) {
+        exclude("**/AutoCapture*.class")
+    }
     from("../../LICENSE")
 }
 

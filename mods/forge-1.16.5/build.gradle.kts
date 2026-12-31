@@ -4,10 +4,10 @@ plugins {
 }
 
 group = "com.hoshivel.srmc"
-version = "1.0.0"
+version = "2.0.0"
 
 base {
-    archivesName.set("sr-mc-1.0.0-mc1.16.5-forge-mod")
+    archivesName.set("sr-mc-2.0.0-mc1.16.5-forge-mod")
 }
 
 java {
@@ -66,7 +66,7 @@ tasks.processResources {
 }
 
 tasks.named<Jar>("jar") {
-    archiveBaseName.set("sr-mc-1.0.0-mc1.16.5-forge-mod")
+    archiveBaseName.set("sr-mc-2.0.0-mc1.16.5-forge-mod")
     archiveVersion.set("")
     from("../../LICENSE")
     manifest {
@@ -74,9 +74,9 @@ tasks.named<Jar>("jar") {
             mapOf(
                 "Specification-Title" to "sr_mc",
                 "Specification-Vendor" to "Hoshivel",
-                "Specification-Version" to "1.0.0",
+                "Specification-Version" to "2.0.0",
                 "Implementation-Title" to "Shattered Realms: Astral Sandbox",
-                "Implementation-Version" to "1.0.0",
+                "Implementation-Version" to "2.0.0",
                 "Implementation-Vendor" to "Hoshivel"
             )
         )

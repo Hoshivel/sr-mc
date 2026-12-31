@@ -92,19 +92,35 @@ public class SrMcForgeMod {
 
     private void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("sr")
-                .executes(c -> openFromCommand(c.getSource().getPlayer(), 0))
-                .then(Commands.literal("sandbox").executes(c -> openFromCommand(c.getSource().getPlayer(), 2)))
-                .then(Commands.literal("codex").executes(c -> openFromCommand(c.getSource().getPlayer(), 3)))
+                .executes(c -> openFromCommand(c.getSource().getPlayer(), 0, 0))
+                .then(Commands.literal("sandbox").executes(c -> openFromCommand(c.getSource().getPlayer(), 2, 0)))
+                .then(Commands.literal("codex").executes(c -> openFromCommand(c.getSource().getPlayer(), 3, 0)))
+                .then(Commands.literal("trials").executes(c -> openFromCommand(c.getSource().getPlayer(), 3, 1)))
+                .then(Commands.literal("scan").executes(c -> scanFromCommand(c.getSource().getPlayer())))
         );
     }
 
-    private static int openFromCommand(ServerPlayer player, int mode) {
+    private static int openFromCommand(ServerPlayer player, int mode, int stage) {
         if (player == null) {
             return 0;
         }
         AstralWorldState state = new AstralWorldState();
         state.setMode(mode);
+        state.setStage(stage);
         SrNetwork.sendOpenSandbox(player, false, BlockPos.ZERO, mode, state.encode());
+        return 1;
+    }
+
+    private static int scanFromCommand(ServerPlayer player) {
+        if (player == null) {
+            return 0;
+        }
+        int biomeId = WorldLinkHelper.scanBiomeId(player.serverLevel(), player.blockPosition());
+        AstralWorldState state = new AstralWorldState();
+        state.applyMcBiome(biomeId);
+        state.setMode(2);
+        SrNetwork.sendOpenSandbox(player, false, BlockPos.ZERO, 2, state.encode());
+        WorldLinkHelper.notifyScanOpened(player, biomeId);
         return 1;
     }
 }

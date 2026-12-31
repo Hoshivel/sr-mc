@@ -67,7 +67,7 @@ copy_release_jar() {
   local out_name="$2"
   local jar_path=""
   # Prefer remapped / reobf jars (never -dev, -sources, -javadoc, -slim, -all)
-  jar_path="$(find "$ROOT/mods/$dir/build/libs" -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' \
+  jar_path="$(find "$ROOT/mods/$dir/build/libs" -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' \
     ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' \
     | sort | head -n 1)"
   if [ -z "$jar_path" ] || [ ! -f "$jar_path" ]; then
@@ -83,9 +83,9 @@ build_mc26() {
   jdk25="$(find_jdk 25)"
   echo "[sr-mc] Building MC 26.3 (Fabric + NeoForge) with $jdk25..."
   JAVA_HOME="$jdk25" "$GRADLE_9" -p "$ROOT/mods/fabric-26.3" --no-daemon build
-  copy_release_jar "fabric-26.3" "sr-mc-1.0.0-mc26.3-fabric.jar"
+  copy_release_jar "fabric-26.3" "sr-mc-2.0.0-mc26.3-fabric.jar"
   JAVA_HOME="$jdk25" "$GRADLE_9" -p "$ROOT/mods/neoforge-26.3" --no-daemon build
-  copy_release_jar "neoforge-26.3" "sr-mc-1.0.0-mc26.3-neoforge.jar"
+  copy_release_jar "neoforge-26.3" "sr-mc-2.0.0-mc26.3-neoforge.jar"
 }
 
 build_mc121() {
@@ -94,9 +94,9 @@ build_mc121() {
   jdk25="$(find_jdk 25)"
   echo "[sr-mc] Building MC 1.21.1 (Fabric via Loom/JDK25 + NeoForge via JDK21)..."
   JAVA_HOME="$jdk25" "$GRADLE_9" -p "$ROOT/mods/fabric-1.21.1" --no-daemon build
-  copy_release_jar "fabric-1.21.1" "sr-mc-1.0.0-mc1.21.1-fabric.jar"
+  copy_release_jar "fabric-1.21.1" "sr-mc-2.0.0-mc1.21.1-fabric.jar"
   JAVA_HOME="$jdk21" "$GRADLE_9" -p "$ROOT/mods/neoforge-1.21.1" --no-daemon build
-  copy_release_jar "neoforge-1.21.1" "sr-mc-1.0.0-mc1.21.1-neoforge.jar"
+  copy_release_jar "neoforge-1.21.1" "sr-mc-2.0.0-mc1.21.1-neoforge.jar"
 }
 
 build_mc120() {
@@ -105,9 +105,9 @@ build_mc120() {
   jdk25="$(find_jdk 25)"
   echo "[sr-mc] Building MC 1.20.1 (Fabric via Loom/JDK25 + Forge via JDK17)..."
   JAVA_HOME="$jdk25" "$GRADLE_9" -p "$ROOT/mods/fabric-1.20.1" --no-daemon build
-  copy_release_jar "fabric-1.20.1" "sr-mc-1.0.0-mc1.20.1-fabric.jar"
+  copy_release_jar "fabric-1.20.1" "sr-mc-2.0.0-mc1.20.1-fabric.jar"
   JAVA_HOME="$jdk17" "$GRADLE_8" -p "$ROOT/mods/forge-1.20.1" --no-daemon build
-  copy_release_jar "forge-1.20.1" "sr-mc-1.0.0-mc1.20.1-forge.jar"
+  copy_release_jar "forge-1.20.1" "sr-mc-2.0.0-mc1.20.1-forge.jar"
 }
 
 build_legacy() {
@@ -115,11 +115,11 @@ build_legacy() {
   jdk17="$(find_jdk 17)"
   echo "[sr-mc] Building Legacy Forge (1.16.5, 1.12.2, 1.7.10) with JDK 17 daemon (Java 8 target)..."
   JAVA_HOME="$jdk17" "$GRADLE_8" -p "$ROOT/mods/forge-1.16.5" --no-daemon build
-  copy_release_jar "forge-1.16.5" "sr-mc-1.0.0-mc1.16.5-forge.jar"
+  copy_release_jar "forge-1.16.5" "sr-mc-2.0.0-mc1.16.5-forge.jar"
   JAVA_HOME="$jdk17" "$GRADLE_8" -p "$ROOT/mods/forge-1.12.2" --no-daemon build
-  copy_release_jar "forge-1.12.2" "sr-mc-1.0.0-mc1.12.2-forge.jar"
+  copy_release_jar "forge-1.12.2" "sr-mc-2.0.0-mc1.12.2-forge.jar"
   JAVA_HOME="$jdk17" "$GRADLE_8" -p "$ROOT/mods/forge-1.7.10" --no-daemon build
-  copy_release_jar "forge-1.7.10" "sr-mc-1.0.0-mc1.7.10-forge.jar"
+  copy_release_jar "forge-1.7.10" "sr-mc-2.0.0-mc1.7.10-forge.jar"
 }
 
 case "$GROUP" in
@@ -140,6 +140,6 @@ case "$GROUP" in
 esac
 
 if [ "$GROUP" = "all" ]; then
-  (cd "$DIST" && sha256sum sr-mc-1.0.0-*.jar | sort -k2 > SHA256SUMS.txt)
+  (cd "$DIST" && sha256sum sr-mc-2.0.0-*.jar | sort -k2 > SHA256SUMS.txt)
   node "$ROOT/scripts/write-manifest.mjs"
 fi

@@ -1,9 +1,11 @@
 package com.hoshivel.srmc.forge1710;
 
+import com.hoshivel.srmc.core.AstralWorldState;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import net.minecraft.block.BlockContainer;
 import net.minecraft.block.material.Material;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
@@ -70,6 +72,23 @@ public class AstralTableBlock extends BlockContainer {
     }
 
     @Override
+    public void onBlockPlacedBy(World world, int x, int y, int z, EntityLivingBase placer, ItemStack stack) {
+        super.onBlockPlacedBy(world, x, y, z, placer, stack);
+        if (!world.isRemote) {
+            TileEntity te = world.getTileEntity(x, y, z);
+            if (te instanceof AstralTableTileEntity) {
+                AstralTableTileEntity tableTe = (AstralTableTileEntity) te;
+                int biomeId = WorldLinkHelper.scanBiomeId(world, x, y, z);
+                tableTe.projectBiome(biomeId);
+                WorldLinkHelper.emitBiomeProjectEffects(world, x, y, z);
+                if (placer instanceof EntityPlayerMP) {
+                    WorldLinkHelper.notifyBiomeProjected((EntityPlayerMP) placer, biomeId);
+                }
+            }
+        }
+    }
+
+    @Override
     public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player,
                                     int side, float hitX, float hitY, float hitZ) {
         if (!world.isRemote && player instanceof EntityPlayerMP) {
@@ -80,8 +99,11 @@ public class AstralTableBlock extends BlockContainer {
                 ItemStack held = player.getHeldItem();
                 if (held != null && held.getItem() instanceof ElementalWandItem) {
                     if (player.isSneaking()) {
+                        AstralWorldState openState = tableTe.getWorldState().copy();
+                        openState.setMode(3);
+                        openState.setStage(1);
                         SrMcMod.NETWORK.sendTo(
-                                new OpenSandboxMessage(true, x, y, z, 3, tableTe.getWorldState().encode()),
+                                new OpenSandboxMessage(true, x, y, z, 3, openState.encode()),
                                 mp
                         );
                     } else {

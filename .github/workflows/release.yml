@@ -48,7 +48,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jars-mc26
-          path: dist/sr-mc-1.0.0-mc26.3-*.jar
+          path: dist/sr-mc-2.0.0-mc26.3-*.jar
 
   build-mc121:
     runs-on: ubuntu-latest
@@ -74,12 +74,12 @@ jobs:
           mkdir -p dist
           gradle -p mods/fabric-1.21.1 --no-daemon build
           JAVA_HOME="$JAVA_HOME_21" gradle -p mods/neoforge-1.21.1 --no-daemon build
-          cp "$(find mods/fabric-1.21.1/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.21.1-fabric.jar
-          cp "$(find mods/neoforge-1.21.1/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.21.1-neoforge.jar
+          cp "$(find mods/fabric-1.21.1/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.21.1-fabric.jar
+          cp "$(find mods/neoforge-1.21.1/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.21.1-neoforge.jar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jars-mc121
-          path: dist/sr-mc-1.0.0-mc1.21.1-*.jar
+          path: dist/sr-mc-2.0.0-mc1.21.1-*.jar
 
   build-mc120:
     runs-on: ubuntu-latest
@@ -108,12 +108,12 @@ jobs:
       - run: JAVA_HOME="$JAVA_HOME_17" gradle -p mods/forge-1.20.1 --no-daemon build
       - run: |
           mkdir -p dist
-          cp "$(find mods/fabric-1.20.1/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.20.1-fabric.jar
-          cp "$(find mods/forge-1.20.1/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.20.1-forge.jar
+          cp "$(find mods/fabric-1.20.1/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.20.1-fabric.jar
+          cp "$(find mods/forge-1.20.1/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.20.1-forge.jar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jars-mc120
-          path: dist/sr-mc-1.0.0-mc1.20.1-*.jar
+          path: dist/sr-mc-2.0.0-mc1.20.1-*.jar
 
   build-legacy:
     runs-on: ubuntu-latest
@@ -139,16 +139,16 @@ jobs:
           gradle -p mods/forge-1.16.5 --no-daemon build
           gradle -p mods/forge-1.12.2 --no-daemon build
           gradle -p mods/forge-1.7.10 --no-daemon build
-          cp "$(find mods/forge-1.16.5/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.16.5-forge.jar
-          cp "$(find mods/forge-1.12.2/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.12.2-forge.jar
-          cp "$(find mods/forge-1.7.10/build/libs -maxdepth 1 -type f -name 'sr-mc-1.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-1.0.0-mc1.7.10-forge.jar
+          cp "$(find mods/forge-1.16.5/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.16.5-forge.jar
+          cp "$(find mods/forge-1.12.2/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.12.2-forge.jar
+          cp "$(find mods/forge-1.7.10/build/libs -maxdepth 1 -type f -name 'sr-mc-2.0.0-*.jar' ! -name '*-dev.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-slim.jar' ! -name '*-all.jar' | sort | head -n 1)" dist/sr-mc-2.0.0-mc1.7.10-forge.jar
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jars-legacy
           path: |
-            dist/sr-mc-1.0.0-mc1.16.5-forge.jar
-            dist/sr-mc-1.0.0-mc1.12.2-forge.jar
-            dist/sr-mc-1.0.0-mc1.7.10-forge.jar
+            dist/sr-mc-2.0.0-mc1.16.5-forge.jar
+            dist/sr-mc-2.0.0-mc1.12.2-forge.jar
+            dist/sr-mc-2.0.0-mc1.7.10-forge.jar
 
   publish:
     needs: [core-and-assets, build-mc26, build-mc121, build-mc120, build-legacy]
@@ -169,7 +169,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          (cd dist && sha256sum sr-mc-1.0.0-*.jar | sort -k2 > SHA256SUMS.txt)
+          (cd dist && sha256sum sr-mc-2.0.0-*.jar | sort -k2 > SHA256SUMS.txt)
           node scripts/write-manifest.mjs
           node scripts/verify-mod-jars.mjs
           if gh release view "$TAG" >/dev/null 2>&1; then

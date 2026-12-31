@@ -6,12 +6,12 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Shared immutable constants and strict external URL allowlist for sr-mc v1.0.0.
+ * Shared immutable constants and strict external URL allowlist for sr-mc v2.0.0.
  */
 public final class SrConstants {
     public static final String MOD_ID = "sr_mc";
     public static final String MOD_NAME = "Shattered Realms: Astral Sandbox";
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "2.0.0";
     public static final int CANVAS_WIDTH = 480;
     public static final int CANVAS_HEIGHT = 270;
     public static final int GRID_SIZE = 8;

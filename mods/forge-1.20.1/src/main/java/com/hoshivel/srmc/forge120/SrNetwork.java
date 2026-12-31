@@ -1,5 +1,6 @@
 package com.hoshivel.srmc.forge120;
 
+import com.hoshivel.srmc.core.AstralWorldBridge;
 import com.hoshivel.srmc.core.AstralWorldState;
 import com.hoshivel.srmc.core.SrConstants;
 import net.minecraft.core.BlockPos;
@@ -18,10 +19,12 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * SimpleChannel network protocol for Forge 1.20.1 with strict server-side validation.
+ * SimpleChannel network protocol for Forge 1.20.1 with strict server-side validation
+ * and anti-exploit progression rewards.
  */
 public final class SrNetwork {
     private static final String PROTOCOL_VERSION = "1";
@@ -146,7 +149,35 @@ public final class SrNetwork {
                 }
                 BlockEntity be = level.getBlockEntity(pkt.pos);
                 if (be instanceof AstralTableBlockEntity tableBe) {
-                    tableBe.setEncodedState(pkt.encodedState);
+                    AstralWorldState prev = tableBe.getWorldState().copy();
+                    AstralWorldState next = AstralWorldState.decode(pkt.encodedState);
+                    long nowMs = System.currentTimeMillis();
+                    UUID playerUuid = player.getUUID();
+                    long effectiveLastMs = Math.max(
+                            tableBe.getLastRewardMs(),
+                            WorldLinkHelper.getPlayerLastRewardMs(playerUuid)
+                    );
+                    AstralWorldBridge.SyncDeltaReward reward = AstralWorldBridge.evaluateSyncReward(
+                            prev, next, nowMs, effectiveLastMs
+                    );
+                    if (reward.valid) {
+                        next.setClearedNodes(Math.max(
+                                prev.getClearedNodes(),
+                                Math.min(next.getClearedNodes(), prev.getClearedNodes() + AstralWorldBridge.MAX_NODE_DELTA_PER_SYNC)
+                        ));
+                        next.setTrialStars(Math.max(
+                                prev.getTrialStars(),
+                                Math.min(next.getTrialStars(), prev.getTrialStars() + AstralWorldBridge.MAX_STAR_DELTA_PER_SYNC)
+                        ));
+                        tableBe.setWorldState(next);
+                        tableBe.setLastRewardMs(nowMs);
+                        WorldLinkHelper.recordPlayerRewardMs(playerUuid, nowMs);
+                        WorldLinkHelper.grantSyncReward(level, pkt.pos, player, reward);
+                    } else {
+                        next.setClearedNodes(prev.getClearedNodes());
+                        next.setTrialStars(prev.getTrialStars());
+                        tableBe.setWorldState(next);
+                    }
                 }
             });
             ctx.setPacketHandled(true);

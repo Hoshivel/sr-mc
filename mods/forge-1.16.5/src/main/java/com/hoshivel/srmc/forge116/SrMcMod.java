@@ -116,21 +116,41 @@ public class SrMcMod {
     private void registerCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSource> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("sr")
-                .executes(ctx -> openFromCommand(ctx.getSource(), 0))
-                .then(Commands.literal("sandbox").executes(ctx -> openFromCommand(ctx.getSource(), 2)))
-                .then(Commands.literal("codex").executes(ctx -> openFromCommand(ctx.getSource(), 3)))
+                .executes(ctx -> openFromCommand(ctx.getSource(), 0, 0))
+                .then(Commands.literal("sandbox").executes(ctx -> openFromCommand(ctx.getSource(), 2, 0)))
+                .then(Commands.literal("codex").executes(ctx -> openFromCommand(ctx.getSource(), 3, 0)))
+                .then(Commands.literal("trials").executes(ctx -> openFromCommand(ctx.getSource(), 3, 1)))
+                .then(Commands.literal("scan").executes(ctx -> scanFromCommand(ctx.getSource())))
         );
     }
 
-    private static int openFromCommand(CommandSource source, int mode) {
+    private static int openFromCommand(CommandSource source, int mode, int stage) {
         if (source.getEntity() instanceof ServerPlayerEntity) {
             ServerPlayerEntity player = (ServerPlayerEntity) source.getEntity();
             AstralWorldState state = new AstralWorldState();
             state.setMode(mode);
+            state.setStage(stage);
             CHANNEL.send(
                     PacketDistributor.PLAYER.with(() -> player),
                     new OpenSandboxPacket(false, BlockPos.ZERO, mode, state.encode())
             );
+            return 1;
+        }
+        return 0;
+    }
+
+    private static int scanFromCommand(CommandSource source) {
+        if (source.getEntity() instanceof ServerPlayerEntity) {
+            ServerPlayerEntity player = (ServerPlayerEntity) source.getEntity();
+            int biomeId = WorldLinkHelper.scanBiomeId(player.getLevel(), player.blockPosition());
+            AstralWorldState state = new AstralWorldState();
+            state.applyMcBiome(biomeId);
+            state.setMode(2);
+            CHANNEL.send(
+                    PacketDistributor.PLAYER.with(() -> player),
+                    new OpenSandboxPacket(false, BlockPos.ZERO, 2, state.encode())
+            );
+            WorldLinkHelper.notifyScanOpened(player, biomeId);
             return 1;
         }
         return 0;

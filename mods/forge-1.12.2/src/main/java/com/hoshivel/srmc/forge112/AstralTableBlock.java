@@ -1,9 +1,11 @@
 package com.hoshivel.srmc.forge112;
 
+import com.hoshivel.srmc.core.AstralWorldState;
 import net.minecraft.block.Block;
 import net.minecraft.block.ITileEntityProvider;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
@@ -13,6 +15,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
 
 /**
  * Placeable Astral Sandbox Table that projects a live 3D holographic island above its obsidian surface.
@@ -46,6 +49,25 @@ public class AstralTableBlock extends Block implements ITileEntityProvider {
     }
 
     @Override
+    public void onBlockPlacedBy(World worldIn, BlockPos pos, IBlockState state, EntityLivingBase placer, ItemStack stack) {
+        super.onBlockPlacedBy(worldIn, pos, state, placer, stack);
+        if (!worldIn.isRemote) {
+            TileEntity te = worldIn.getTileEntity(pos);
+            if (te instanceof AstralTableTileEntity) {
+                AstralTableTileEntity tableTe = (AstralTableTileEntity) te;
+                int biomeId = WorldLinkHelper.scanBiomeId(worldIn, pos);
+                tableTe.projectBiome(biomeId);
+                if (worldIn instanceof WorldServer) {
+                    WorldLinkHelper.emitBiomeProjectEffects((WorldServer) worldIn, pos);
+                }
+                if (placer instanceof EntityPlayerMP) {
+                    WorldLinkHelper.notifyBiomeProjected((EntityPlayerMP) placer, biomeId);
+                }
+            }
+        }
+    }
+
+    @Override
     public boolean onBlockActivated(World worldIn, BlockPos pos, IBlockState state, EntityPlayer playerIn,
                                     EnumHand hand, EnumFacing facing, float hitX, float hitY, float hitZ) {
         if (!worldIn.isRemote && playerIn instanceof EntityPlayerMP) {
@@ -56,8 +78,11 @@ public class AstralTableBlock extends Block implements ITileEntityProvider {
                 ItemStack held = playerIn.getHeldItem(hand);
                 if (!held.isEmpty() && held.getItem() instanceof ElementalWandItem) {
                     if (playerIn.isSneaking()) {
+                        AstralWorldState openState = tableTe.getWorldState().copy();
+                        openState.setMode(3);
+                        openState.setStage(1);
                         SrMcMod.NETWORK.sendTo(
-                                new OpenSandboxMessage(true, pos, 3, tableTe.getWorldState().encode()),
+                                new OpenSandboxMessage(true, pos, 3, openState.encode()),
                                 mp
                         );
                     } else {
