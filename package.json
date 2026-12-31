@@ -1,7 +1,7 @@
 {
   "name": "sr-mc",
   "type": "module",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Shattered Realms: Astral Sandbox (碎界星樞) for Minecraft Java Edition (26.3, 1.21.1, 1.20.1, 1.16.5, 1.12.2, 1.7.10) — bespoke pixel-art tabletop tactics, god-mode ecosystem sandbox, floating 3D holographic table, and reaction codex.",
   "license": "Apache-2.0",
   "private": true,

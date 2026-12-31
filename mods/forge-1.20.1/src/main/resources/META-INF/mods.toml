@@ -5,7 +5,7 @@ issueTrackerURL="https://github.com/Hoshivel/sr-mc/issues"
 
 [[mods]]
 modId="sr_mc"
-version="1.0.0"
+version="2.0.0"
 displayName="Shattered Realms: Astral Sandbox"
 displayURL="https://sr.hoshivel.com/?utm_source=minecraft&utm_medium=mod&utm_campaign=sr_mc_v1"
 logoFile="assets/sr_mc/icon.png"

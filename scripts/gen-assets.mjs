@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates bespoke hand-crafted pixel-art PNG assets for sr-mc v1.0.0.
+// Generates bespoke hand-crafted pixel-art PNG assets for sr-mc v2.0.0.
 // Pure Node built-ins (zero npm dependencies), 100% deterministic output.
 
 import fs from 'node:fs';
@@ -980,6 +980,932 @@ function makeSpriteSheet() {
   put(13, 4, (c) => { c.line(4, 4, 12, 12, P.fireHi); c.line(12, 4, 4, 12, P.fireHi); c.outline(P.ink); });
   put(14, 4, (c) => { c.strokeRect(3, 4, 8, 8, P.tealHi); c.line(7, 9, 13, 3, P.brassGlow); c.line(9, 3, 13, 3, P.brassGlow); c.line(13, 3, 13, 7, P.brassGlow); });
   put(15, 4, (c) => { c.line(8, 2, 8, 14, P.brassGlow); c.line(2, 8, 14, 8, P.brassGlow); c.rect(7, 7, 2, 2, P.white); });
+
+  // --- Row 5: New Heroes, Enemies, Settlers & Elemental Golem (16x16 transparent) ---
+  // (0,5) Hero: Aoiro (青蘿 - Emerald Vine/Poison Archer)
+  put(0, 5, (c) => {
+    c.sprite([
+      '................',
+      '.....LLLLLL.....',
+      '....LGGVVGGL....',
+      '....LGSSSG.B....',
+      '....LGKEKG..B...',
+      '...LLBBBBLL.W...',
+      '..LLGVVGGL..VB..',
+      '..LLGLLGLLWVV...',
+      '...LGLLGLL..VB..',
+      '...LGGLLGL..B...',
+      '...LGG..GGLB....',
+      '...LL....LL.....',
+      '....LL..LL......',
+      '....DD..DD......',
+      '................',
+      '................',
+    ], {
+      L: P.leafMid,
+      G: P.leafHi,
+      V: hex('#79f249'),
+      W: P.leafGlow,
+      S: hex('#ffe4cf'),
+      K: P.ink,
+      E: P.leafDeep,
+      B: P.brassHi,
+      D: P.leafDeep,
+    });
+    c.outline(P.ink);
+  });
+
+  // (1,5) Hero: Kaijin (灰燼 - Ash/Ember Vanguard)
+  put(1, 5, (c) => {
+    c.sprite([
+      '................',
+      '....G..BB..G....',
+      '....GBSSSSBG....',
+      '....SDDDDDDS....',
+      '....SDYYYYDS....',
+      '..BBBBSSSSBBBB..',
+      '..BSSDYYYYDSSB..',
+      '..BS.SDFYDS.SB..',
+      '..BS.SDFFDS.SB..',
+      '..GG..SSSS..GG..',
+      '.....SSBBSS.....',
+      '.....SS..SS.....',
+      '.....DD..DD.....',
+      '.....BB..BB.....',
+      '................',
+      '................',
+    ], {
+      S: hex('#738299'),
+      D: P.obsMid,
+      B: P.brassMid,
+      G: P.brassGlow,
+      F: P.fireHi,
+      Y: P.fireGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (2,5) Enemy: Corrupted Wolf
+  put(2, 5, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '....V..V........',
+      '...VV..VV.G.....',
+      '..VVPVVVVPV..G..',
+      '.VVRFVPPVVPVV...',
+      '.VWWWVVVVVVVVV..',
+      '..VVVVVVVVVVPV..',
+      '....VVVVVVVVV...',
+      '....VVPPVVVV....',
+      '...VVV..VVVV....',
+      '...VV....VV.....',
+      '..WW......WW....',
+      '................',
+      '................',
+      '................',
+    ], {
+      V: P.voidDeep,
+      P: P.voidHi,
+      G: P.voidGlow,
+      R: P.fireMid,
+      F: P.fireGlow,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (3,5) Enemy: Magma Golem
+  put(3, 5, (c) => {
+    c.sprite([
+      '................',
+      '....DDDDDDDD....',
+      '...DDSSDDSSDD...',
+      '...DDYYDDYYDD...',
+      '..DDDFFYYFFDDD..',
+      '.DDSSDFFFFDSSDD.',
+      '.DSFSDYYYYDSFSD.',
+      '.DFYSDDFFDDDFYD.',
+      '.DDSSDFFFFDSSDD.',
+      '..DD.DDFFDD.DD..',
+      '.....DDYYDD.....',
+      '....DDD..DDD....',
+      '....DFF..FFD....',
+      '....DDD..DDD....',
+      '................',
+      '................',
+    ], {
+      D: hex('#2a2224'),
+      S: hex('#4f3f42'),
+      F: P.fireHi,
+      Y: P.fireGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (4,5) Sun Settler
+  put(4, 5, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '.....YYYYYY.....',
+      '....YFFFFFFY....',
+      '....YFSSSSFY....',
+      '....YFSKSKFY....',
+      '....BBFFFFBB.G..',
+      '...BFFYYYYFFB...',
+      '...BF.FFFF.FB...',
+      '......FFFF......',
+      '.....FFBBFF.....',
+      '.....FF..FF.....',
+      '.....DD..DD.....',
+      '................',
+      '................',
+      '................',
+    ], {
+      F: P.fireMid,
+      Y: P.fireHi,
+      G: P.fireGlow,
+      B: P.brassHi,
+      S: hex('#ffe4cf'),
+      K: P.ink,
+      D: P.brassDeep,
+    });
+    c.outline(P.ink);
+  });
+
+  // (5,5) Frost Settler
+  put(5, 5, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '.....WWWWWW.....',
+      '....WCCCCCCW....',
+      '....WCSSSSCW....',
+      '....WCSKSKCW....',
+      '....WWCCCCWW.G..',
+      '...WCCBBBBCCW...',
+      '...WC.CCCC.CW...',
+      '......CCCC......',
+      '.....WWCCWW.....',
+      '.....BB..BB.....',
+      '.....DD..DD.....',
+      '................',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      C: P.frostHi,
+      B: P.frostMid,
+      G: P.tealGlow,
+      S: hex('#ffe4cf'),
+      K: P.ink,
+      D: P.frostDeep,
+    });
+    c.outline(P.ink);
+  });
+
+  // (6,5) Void Settler
+  put(6, 5, (c) => {
+    c.sprite([
+      '................',
+      '.......HH.......',
+      '......HVVH......',
+      '.....HPPPPVH....',
+      '....HPDDDDPH....',
+      '....HDPGGPDH....',
+      '....HHPPPPHH.G..',
+      '...HPPDDDDPP....',
+      '...HP.HPPPH.P...',
+      '.....HPPPPPH....',
+      '.....HHPPPHH....',
+      '.....PP..PP.....',
+      '.....DD..DD.....',
+      '................',
+      '................',
+      '................',
+    ], {
+      V: P.voidDeep,
+      P: P.voidMid,
+      H: P.voidHi,
+      G: P.voidGlow,
+      D: P.obsDark,
+    });
+    c.outline(P.ink);
+  });
+
+  // (7,5) Elemental Golem
+  put(7, 5, (c) => {
+    c.sprite([
+      '................',
+      '.......WW.......',
+      '.....BBBBBB.....',
+      '....BBDDDDDB....',
+      '....BDTGGTD.....',
+      '..CCBBBBBBBBFF..',
+      '.CCWBDTTTTDBYFF.',
+      '.CCWBDTWWTDYYFF.',
+      '..CC.BTTTTB.FF..',
+      '.....BBBBBB.....',
+      '....BBB..BBB....',
+      '....BDD..DDB....',
+      '....BBB..BBB....',
+      '....GGG..GGG....',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassGlow,
+      D: P.obsDark,
+      T: P.tealHi,
+      W: P.tealGlow,
+      C: P.frostHi,
+      F: P.fireHi,
+      Y: P.fireGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // --- Row 6: Miniature Structures (cols 1..7 match STRUCTURE_CAMPFIRE..STRUCTURE_PORTAL) ---
+  // (1,6) Campfire
+  put(1, 6, (c) => {
+    c.sprite([
+      '................',
+      '........Y.......',
+      '.......YY.......',
+      '......YFY.......',
+      '......FFFY......',
+      '.....FFWWF......',
+      '.....FWWWF......',
+      '....RFFWWFR.....',
+      '....RRFFFRR.....',
+      '...LLRRRRRLL....',
+      '..LLWLRRRLWLL...',
+      '...LLLLLLLLL....',
+      '..LLWLL.LLWLL...',
+      '...LL.....LL....',
+      '................',
+      '................',
+    ], {
+      R: P.fireMid,
+      F: P.fireHi,
+      Y: P.fireGlow,
+      W: P.white,
+      L: hex('#6e4220'),
+      // Warm wood highlight on crossed logs
+    });
+    // Add crisp bark grain highlights before outline
+    c.px(4, 10, P.brassMid);
+    c.px(11, 10, P.brassMid);
+    c.px(5, 12, P.brassDark);
+    c.px(10, 12, P.brassDark);
+    c.outline(P.ink);
+  });
+
+  // (2,6) Tower
+  put(2, 6, (c) => {
+    c.sprite([
+      '................',
+      '.......GG.......',
+      '......GWWG......',
+      '...BB..BB..BB...',
+      '...BBBBBBBBBB...',
+      '....GGGGGGGG....',
+      '....SHHHHHHS....',
+      '....SHSDDSHS....',
+      '....SHSGGSHS....',
+      '....SHHHHHHS....',
+      '....SSSHHSSS....',
+      '...SSSHHHHSSS...',
+      '...SSDDDDDDSS...',
+      '..BBBBBBBBBBBB..',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassGlow,
+      W: P.white,
+      S: hex('#4a5568'),
+      H: hex('#738299'),
+      D: P.obsDark,
+    });
+    c.outline(P.ink);
+  });
+
+  // (3,6) Bridge
+  put(3, 6, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '................',
+      '................',
+      '..T..........T..',
+      '..G..........G..',
+      '..BGGGGGGGGGGB..',
+      '.BBBBBBBBBBBBBB.',
+      '.BDHHDHHDHHDHDB.',
+      '.BDDDDDDDDDDDDB.',
+      '.BDD........DDB.',
+      '.BD..WWWWWW..DB.',
+      '.BD.WTTTTTTW.DB.',
+      '................',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassHi,
+      H: P.brassGlow,
+      D: P.brassDeep,
+      T: P.tealHi,
+      W: P.tealGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (4,6) Spikes
+  put(4, 6, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '.......W........',
+      '.......WS.......',
+      '...W..WSS..W....',
+      '...WS.WSS..WS...',
+      '..WSS.WSD.WSS...',
+      '..WSD.WSD.WSD...',
+      '..WSDWSSDWSSD...',
+      '..WSDWSSDWSSD...',
+      '..DDDSSDDSSDD...',
+      '.BBBBBBBBBBBBBB.',
+      '.BDDDDDDDDDDDDB.',
+      '................',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      S: hex('#9cb1cc'),
+      D: P.obsHi,
+      B: P.obsMid,
+    });
+    c.outline(P.ink);
+  });
+
+  // (5,6) Shrine
+  put(5, 6, (c) => {
+    c.sprite([
+      '................',
+      '.......W........',
+      '......GGG.......',
+      '.......G........',
+      '................',
+      '......TTT.......',
+      '.....TTWTT......',
+      '.....TWWWT......',
+      '.....TTBTT......',
+      '.....TTWTT......',
+      '.....TTWTT......',
+      '....BBBBBBB.....',
+      '...BDDDDDDDB....',
+      '..BBBBBBBBBBB...',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      G: P.brassGlow,
+      B: P.brassMid,
+      T: P.tealHi,
+      D: P.obsMid,
+    });
+    c.outline(P.ink);
+  });
+
+  // (6,6) Monster Den
+  put(6, 6, (c) => {
+    c.sprite([
+      '................',
+      '................',
+      '.....HHPPPH.....',
+      '...HPVDDDDVPH...',
+      '..HVVDDDDDDVVH..',
+      '..VDDDDDDDDDDV..',
+      '.VDDDW.KK.WDDDV.',
+      '.VDDKKKKKKKKDDV.',
+      '.VDDKKFKKFKKDDV.',
+      '.VDDKKYKKYKKDDV.',
+      '.VDDKKKKKKKKDDV.',
+      '.VDDKKKKKKKKDDV.',
+      '.PVVKKKKKKKKVVP.',
+      '................',
+      '................',
+      '................',
+    ], {
+      H: P.voidHi,
+      P: P.voidMid,
+      V: P.voidDeep,
+      D: P.obsHi,
+      K: P.ink,
+      W: hex('#d4cce6'),
+      F: P.fireMid,
+      Y: P.fireGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (7,6) Portal
+  put(7, 6, (c) => {
+    c.sprite([
+      '................',
+      '...GBBBBBBBBG...',
+      '..BDDDDDDDDDDB..',
+      '..BDVVVVVVVVDB..',
+      '..BDVPPGGPPVDB..',
+      '..BDVPGGGGPVDB..',
+      '..BDVPGWWGPVDB..',
+      '..BDVPGGGGPVDB..',
+      '..BDVPPGGPPVDB..',
+      '..BDVVPPPPVVDB..',
+      '..BDVVVVVVVVDB..',
+      '..BDDDDDDDDDDB..',
+      '.BBBBBBBBBBBBBB.',
+      '.BDDDDDDDDDDDDB.',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.voidGlow,
+      D: P.obsMid,
+      V: P.voidDeep,
+      P: P.voidHi,
+      W: P.white,
+    });
+    c.px(3, 1, P.brassGlow);
+    c.px(12, 1, P.brassGlow);
+    c.outline(P.ink);
+  });
+
+  // --- Row 7: Relics (0..5), Weather/Disasters (6..10), Statuses & Progression Icons (11..15) ---
+  // (0,7) Frost Mirror Relic
+  put(0, 7, (c) => {
+    c.sprite([
+      '................',
+      '......GGGG......',
+      '....BBCCCCBB....',
+      '...BCWWCCCCCB...',
+      '...BCWCCCCCCB...',
+      '...BCCCCWWCCB...',
+      '...BCCCWWCCCB...',
+      '...BCCCCCCCCB...',
+      '....BBCCCCBB....',
+      '.....BBBBBB.....',
+      '......BGBB......',
+      '......BGBB......',
+      '......BBBB......',
+      '.....BBGGBB.....',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassGlow,
+      C: P.frostHi,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (1,7) Phoenix Ash Relic
+  put(1, 7, (c) => {
+    c.sprite([
+      '................',
+      '..Y..........Y..',
+      '..FY...W....YF..',
+      '..FFY.YFY..YFF..',
+      '...FFYFFFYFFF...',
+      '....RFFYFFFR....',
+      '....BBRRRRBB....',
+      '...BGBAAAABGB...',
+      '....BDDDDDDB....',
+      '.....BBBBBB.....',
+      '......BGBB......',
+      '.....BBBBBB.....',
+      '....BGGGGGGb....',
+      '................',
+      '................',
+      '................',
+    ], {
+      Y: P.fireGlow,
+      F: P.fireHi,
+      R: P.fireMid,
+      W: P.white,
+      B: P.brassMid,
+      G: P.brassGlow,
+      b: P.brassDark,
+      A: hex('#4f3f3d'),
+      D: P.obsMid,
+    });
+    c.outline(P.ink);
+  });
+
+  // (2,7) Rift Compass Relic
+  put(2, 7, (c) => {
+    c.sprite([
+      '................',
+      '......GGGG......',
+      '.....B.BB.B.....',
+      '....BBBBBBBB....',
+      '...BBDDDDDDBB...',
+      '..BBDVDDDDGYBB..',
+      '..BBDVVDDGGDBB..',
+      '..BBDDVVGGDDBB..',
+      '..BBDDPPWVDDBB..',
+      '..BBDPPPVVDBBB..',
+      '..BBPPDDDDDBBB..',
+      '...BBDDDDDDBB...',
+      '....BBBBBBBB....',
+      '......GGGG......',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassGlow,
+      Y: P.fireGlow,
+      D: P.obsDark,
+      V: P.voidMid,
+      P: P.voidHi,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (3,7) Thorn Crown Relic
+  put(3, 7, (c) => {
+    c.sprite([
+      '................',
+      '.......W........',
+      '......GGG.......',
+      '..G....L....G...',
+      '..GL..LLL..LG...',
+      '..LL..LDL..LL...',
+      '..LLL.LLL.LLL...',
+      '..LLDLLGLLDLL...',
+      '..LLGLLLLLGLL...',
+      '..LLLDDDDDLLL...',
+      '...LLGLLLGLL....',
+      '...DDDDDDDDD....',
+      '....BBBBBBB.....',
+      '................',
+      '................',
+      '................',
+    ], {
+      L: P.leafHi,
+      D: P.leafDeep,
+      B: P.brassMid,
+      G: P.brassGlow,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (4,7) Ember Watch Relic
+  put(4, 7, (c) => {
+    c.sprite([
+      '................',
+      '......BBBB......',
+      '......B..B......',
+      '.....BGGGGB.....',
+      '...BBBBBBBBBB...',
+      '..BBYYYYYYYYBB..',
+      '..BYFFKFFFYFBB..',
+      '..BYFFKFFKFFBB..',
+      '..BYFFKKKFFFBB..',
+      '..BYFFFFFFFFBB..',
+      '..BBFFRRRRFFBB..',
+      '...BBBBBBBBBB...',
+      '.....BGGGGB.....',
+      '................',
+      '................',
+      '................',
+    ], {
+      B: P.brassMid,
+      G: P.brassGlow,
+      Y: P.fireGlow,
+      F: P.fireHi,
+      R: P.fireMid,
+      K: P.ink,
+    });
+    c.outline(P.ink);
+  });
+
+  // (5,7) Tree Sprout Relic
+  put(5, 7, (c) => {
+    c.sprite([
+      '................',
+      '.......WW.......',
+      '......TTTT......',
+      '.....TTWWTT.....',
+      '..LLL..TT..LLL..',
+      '.LLGLL.BB.LLGLL.',
+      '.LLLLLLBBLLLLLL.',
+      '..LLLL.BB.LLLL..',
+      '.......BB.......',
+      '......BBBB......',
+      '.....BBGGBB.....',
+      '....BB.BB.BB....',
+      '...BB..BB..BB...',
+      '................',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      T: P.tealHi,
+      L: P.leafMid,
+      G: P.leafGlow,
+      B: P.brassHi,
+    });
+    c.outline(P.ink);
+  });
+
+  // (6,7) Meteor Shower
+  put(6, 7, (c) => {
+    c.sprite([
+      '................',
+      '.Y......Y.......',
+      '..FY.....FY.....',
+      '...FFY....FFY...',
+      '....RFF....RFF..',
+      '....RWFF...RWF..',
+      '.Y...RR.....RR..',
+      '..FY............',
+      '...FFY....Y.....',
+      '....RFF....FY...',
+      '....RWFF....FFY.',
+      '.....RRR....RWF.',
+      '.............RR.',
+      '................',
+      '................',
+      '................',
+    ], {
+      R: P.fireMid,
+      F: P.fireHi,
+      Y: P.fireGlow,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (7,7) Polar Blizzard
+  put(7, 7, (c) => {
+    c.sprite([
+      '................',
+      '....CCCC.W......',
+      '..CC....CWC.....',
+      '.C...W..CWC..C..',
+      '.....CW.W.WC....',
+      '..CC..CWWWC..C..',
+      '....C.WWWWW.CC..',
+      '..WWWWWWCWWWW...',
+      '....C.WWWWW.C...',
+      '..C...CWWWC..C..',
+      '.....CW.W.WC....',
+      '..C..W..CWC.....',
+      '........CWC.CC..',
+      '......CCCC......',
+      '................',
+      '................',
+    ], {
+      C: P.frostHi,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (8,7) Solar Eclipse
+  put(8, 7, (c) => {
+    c.sprite([
+      '................',
+      '.......YY.......',
+      '.....YFFFFY.....',
+      '....FFKKKKFW....',
+      '...FFKKKKKKWW...',
+      '..YFFKKKKKKFFY..',
+      '..FFKKKKKKKKFF..',
+      '..FFKKKKKKKKFF..',
+      '..YFFKKKKKKFFY..',
+      '...FFKKKKKKFF...',
+      '....FFKKKKFF....',
+      '.....YFFFFY.....',
+      '.......YY.......',
+      '................',
+      '................',
+      '................',
+    ], {
+      Y: P.fireGlow,
+      F: P.fireHi,
+      W: P.white,
+      K: P.obsDark,
+    });
+    c.outline(P.ink);
+  });
+
+  // (9,7) Tectonic Quake
+  put(9, 7, (c) => {
+    c.sprite([
+      '................',
+      '....SS....SS....',
+      '..........SS....',
+      '..SSSS..Y.SSSS..',
+      '.SHHHHS.FYHHHHS.',
+      '.SHHHHSFFYHHHHS.',
+      '.SSSHSSFYSSHHSS.',
+      '.SSDDSSFYSSDDSS.',
+      '.SDDDDFY.SDDDDS.',
+      '.SDDDFY..SDDDDS.',
+      '.SDDDFY..SDDDDS.',
+      '.SDDDDFY.SDDDDS.',
+      '.DDDDDDFYDDDDDD.',
+      '................',
+      '................',
+      '................',
+    ], {
+      S: hex('#637085'),
+      H: hex('#8c9bb5'),
+      D: P.obsMid,
+      F: P.fireHi,
+      Y: P.fireGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (10,7) World Tree Bloom
+  put(10, 7, (c) => {
+    c.sprite([
+      '................',
+      '....G..WW..G....',
+      '..C..TTTTTT..L..',
+      '...CCTWWWWTTLL..',
+      '..CCTWWGGWWTTLL.',
+      '..CTTTWWWWTTTLL.',
+      '...LLTTTTTTCC...',
+      '....LLBBBBCC....',
+      '......BBBB......',
+      '.....BBGGBB.....',
+      '.....BBBBBB.....',
+      '....BB.BB.BB....',
+      '...BB..BB..BB...',
+      '................',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      T: P.tealHi,
+      C: P.frostHi,
+      L: P.leafHi,
+      G: P.brassGlow,
+      B: P.brassMid,
+    });
+    c.outline(P.ink);
+  });
+
+  // (11,7) Burn icon
+  put(11, 7, (c) => {
+    c.sprite([
+      '................',
+      '........R.......',
+      '.......RF.......',
+      '......RFFR......',
+      '.....RFFFR......',
+      '....RFFYFFR.....',
+      '...RFFYYYFFR....',
+      '...RFFYWYFFR....',
+      '...RFFYYYFFR....',
+      '...RRFFYFFRR....',
+      '....RRFFFRR.....',
+      '.....RRRRR......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ], {
+      R: P.fireMid,
+      F: P.fireHi,
+      Y: P.fireGlow,
+      W: P.white,
+    });
+    c.outline(P.ink);
+  });
+
+  // (12,7) Freeze icon
+  put(12, 7, (c) => {
+    c.sprite([
+      '................',
+      '.......WW.......',
+      '......WCCW......',
+      '.....WCCCCW.....',
+      '....WCCWWCCW....',
+      '...WCCWWWWCCW...',
+      '...WCCWWWWCCW...',
+      '...WCCWWWWCCW...',
+      '....WCCWWCCW....',
+      '.....WCCCCW.....',
+      '......WCCW......',
+      '.......WW.......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ], {
+      C: P.frostHi,
+      W: P.white,
+    });
+    c.px(7, 6, P.frostMid);
+    c.px(8, 7, P.frostMid);
+    c.outline(P.ink);
+  });
+
+  // (13,7) Poison icon
+  put(13, 7, (c) => {
+    c.sprite([
+      '................',
+      '..........GG....',
+      '.......G..GG....',
+      '......GGG.......',
+      '.....GLGGG......',
+      '....GLLGGGG.....',
+      '...GLLGGGGGG....',
+      '...GLGGGGGGG....',
+      '...GGGGGGDGG....',
+      '...GGGGDDDGG....',
+      '....GGDDDGG.....',
+      '.....DDDDD......',
+      '................',
+      '................',
+      '................',
+      '................',
+    ], {
+      L: hex('#d4ff8a'),
+      G: hex('#5ee63e'),
+      D: hex('#1e7a2b'),
+    });
+    c.outline(P.ink);
+  });
+
+  // (14,7) Star Shard icon
+  put(14, 7, (c) => {
+    c.sprite([
+      '................',
+      '.......W.....W..',
+      '......WGG...WWW.',
+      '.....WGGGB...W..',
+      '....WGGTTGB.....',
+      '...WGGWTTTGB....',
+      '...WGGTTTTGB....',
+      '....GGTTTTB.....',
+      '.....GTTTB......',
+      '......GGB.......',
+      '.......B........',
+      '..W.............',
+      '.WWW............',
+      '..W.............',
+      '................',
+      '................',
+    ], {
+      W: P.white,
+      G: P.brassGlow,
+      B: P.brassMid,
+      T: P.tealGlow,
+    });
+    c.outline(P.ink);
+  });
+
+  // (15,7) MC Biome Scanner icon
+  put(15, 7, (c) => {
+    c.sprite([
+      '................',
+      '..GGG......GGG..',
+      '..GBBBBBBBBBBG..',
+      '..BDDDDDDDDDDB..',
+      '..BDLLDTTDWWDB..',
+      '..BDLLDTTTWDBB..',
+      '..BDDDDTTWDDDB..',
+      '..BDTTWWTTTTDB..',
+      '..BDDDDWDDDDDB..',
+      '..BDCCCDLLLDDB..',
+      '..BDCCCDLLLDDB..',
+      '..BDDDDDDDDDDB..',
+      '..GBBBBBBBBBBG..',
+      '..GGG......GGG..',
+      '................',
+      '................',
+    ], {
+      G: P.brassGlow,
+      B: P.brassMid,
+      D: P.obsDark,
+      L: P.leafHi,
+      T: P.tealHi,
+      W: P.tealGlow,
+      C: P.frostHi,
+    });
+    c.outline(P.ink);
+  });
 
   return s;
 }

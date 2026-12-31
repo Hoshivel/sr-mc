@@ -112,38 +112,64 @@ final class AutoCaptureController {
                 capture(mc, "01-title.png");
                 activeScreen.app.setScreenMode(1);
                 activeScreen.app.expedition.showingMap = false;
-                activeScreen.app.onMouseMove(274, 108);
+                activeScreen.app.expedition.starShards = 35;
+                activeScreen.app.expedition.grantRelic(com.hoshivel.srmc.core.ExpeditionRelics.byId(com.hoshivel.srmc.core.ExpeditionRelics.FROST_MIRROR));
+                activeScreen.app.expedition.grantRelic(com.hoshivel.srmc.core.ExpeditionRelics.byId(com.hoshivel.srmc.core.ExpeditionRelics.PHOENIX_ASH));
+                activeScreen.app.expedition.grantRelic(com.hoshivel.srmc.core.ExpeditionRelics.byId(com.hoshivel.srmc.core.ExpeditionRelics.RIFT_COMPASS));
+                if (activeScreen.app.expedition.getSelectedHero() != null) {
+                    activeScreen.app.expedition.getSelectedHero().ultCharge = 100;
+                    activeScreen.app.expedition.getSelectedHero().shield = 6;
+                }
+                activeScreen.app.expedition.moveMode = true;
+                activeScreen.app.onMouseMove(16, 182);
                 step++;
                 waitTicks = 15;
                 break;
             case 3:
-                capture(mc, "02-expedition.png");
+                capture(mc, "02-expedition-v2.png");
+                activeScreen.app.expedition.moveMode = false;
+                activeScreen.app.expedition.constellation.get(0).cleared = true;
                 activeScreen.app.openConstellationMap();
-                activeScreen.app.onMouseMove(198, 104);
+                activeScreen.app.onMouseMove(146, 98);
                 step++;
                 waitTicks = 15;
                 break;
             case 4:
-                capture(mc, "03-constellation.png");
+                capture(mc, "03-constellation-10node.png");
                 activeScreen.app.setScreenMode(2);
+                activeScreen.app.world.setBiomeId(AstralWorldState.BIOME_MOUNTAIN);
                 activeScreen.app.sandbox.activeBrush = AstralGodSandbox.Brush.FIRE;
-                activeScreen.app.sandbox.stepSimulation();
-                activeScreen.app.sandbox.stepSimulation();
-                activeScreen.app.onMouseMove(250, 112);
+                for (int k = 0; k < 6; k++) {
+                    activeScreen.app.sandbox.stepSimulation();
+                }
+                activeScreen.app.sandbox.triggerCataclysm(AstralGodSandbox.Cataclysm.METEOR_SHOWER);
+                activeScreen.app.onMouseMove(218, 232);
                 step++;
                 waitTicks = 15;
                 break;
             case 5:
-                capture(mc, "04-god-sandbox.png");
+                capture(mc, "04-god-sandbox-v2.png");
                 activeScreen.app.setScreenMode(3);
-                activeScreen.app.timeSeconds = 2.6f;
-                activeScreen.app.theater.selectReaction(1);
-                activeScreen.app.onMouseMove(340, 70);
+                activeScreen.app.theater.setTab(com.hoshivel.srmc.core.AstralReactionTheater.TAB_TRIALS);
+                activeScreen.app.theater.trials.selectTrial(0);
+                activeScreen.app.theater.trials.applyTool(0, 3, 3);
+                activeScreen.app.theater.trials.applyTool(0, 3, 3);
+                activeScreen.app.theater.trials.selectTrial(4);
+                activeScreen.app.onMouseMove(175, 118);
                 step++;
                 waitTicks = 15;
                 break;
             case 6:
-                capture(mc, "05-reaction-portal.png");
+                capture(mc, "05-alchemy-trials.png");
+                activeScreen.app.theater.setTab(com.hoshivel.srmc.core.AstralReactionTheater.TAB_CODEX);
+                activeScreen.app.timeSeconds = 2.6f;
+                activeScreen.app.theater.selectReaction(1);
+                activeScreen.app.onMouseMove(340, 76);
+                step++;
+                waitTicks = 15;
+                break;
+            case 7:
+                capture(mc, "07-codex-portal.png");
                 step++;
                 waitTicks = 25;
                 break;
@@ -175,6 +201,18 @@ final class AutoCaptureController {
             }
         }
         level.setBlock(tablePos, SrMcMod.ASTRAL_TABLE_BLOCK.defaultBlockState(), 3);
+        if (level.getBlockEntity(tablePos) instanceof AstralTableBlockEntity tableBe) {
+            AstralWorldState showcase = new AstralWorldState();
+            showcase.applyPreset(0);
+            showcase.setStructure(4, 3, AstralWorldState.STRUCTURE_BRIDGE);
+            showcase.setStructure(2, 2, AstralWorldState.STRUCTURE_SHRINE);
+            showcase.setStructure(5, 4, AstralWorldState.STRUCTURE_CAMPFIRE);
+            showcase.setStructure(1, 5, AstralWorldState.STRUCTURE_TOWER);
+            showcase.setStructure(6, 2, AstralWorldState.STRUCTURE_PORTAL);
+            showcase.setClearedNodes(6);
+            showcase.setBlessingId(6);
+            tableBe.setWorldState(showcase);
+        }
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "time set noon");
 
         // Equip all 3 bespoke items in hotbar slots 0..2

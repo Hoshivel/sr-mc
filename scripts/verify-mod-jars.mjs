@@ -11,15 +11,15 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 
 const EXPECTED = [
-  { file: 'sr-mc-1.0.0-mc26.3-fabric.jar', era: '26.3', loader: 'fabric', major: 69 },
-  { file: 'sr-mc-1.0.0-mc26.3-neoforge.jar', era: '26.3', loader: 'neoforge', major: 69 },
-  { file: 'sr-mc-1.0.0-mc1.21.1-fabric.jar', era: '1.21.1', loader: 'fabric', major: 65 },
-  { file: 'sr-mc-1.0.0-mc1.21.1-neoforge.jar', era: '1.21.1', loader: 'neoforge', major: 65 },
-  { file: 'sr-mc-1.0.0-mc1.20.1-fabric.jar', era: '1.20.1', loader: 'fabric', major: 61 },
-  { file: 'sr-mc-1.0.0-mc1.20.1-forge.jar', era: '1.20.1', loader: 'forge', major: 61 },
-  { file: 'sr-mc-1.0.0-mc1.16.5-forge.jar', era: '1.16.5', loader: 'forge', major: 52 },
-  { file: 'sr-mc-1.0.0-mc1.12.2-forge.jar', era: '1.12.2', loader: 'forge', major: 52 },
-  { file: 'sr-mc-1.0.0-mc1.7.10-forge.jar', era: '1.7.10', loader: 'forge', major: 52 },
+  { file: 'sr-mc-2.0.0-mc26.3-fabric.jar', era: '26.3', loader: 'fabric', major: 69 },
+  { file: 'sr-mc-2.0.0-mc26.3-neoforge.jar', era: '26.3', loader: 'neoforge', major: 69 },
+  { file: 'sr-mc-2.0.0-mc1.21.1-fabric.jar', era: '1.21.1', loader: 'fabric', major: 65 },
+  { file: 'sr-mc-2.0.0-mc1.21.1-neoforge.jar', era: '1.21.1', loader: 'neoforge', major: 65 },
+  { file: 'sr-mc-2.0.0-mc1.20.1-fabric.jar', era: '1.20.1', loader: 'fabric', major: 61 },
+  { file: 'sr-mc-2.0.0-mc1.20.1-forge.jar', era: '1.20.1', loader: 'forge', major: 61 },
+  { file: 'sr-mc-2.0.0-mc1.16.5-forge.jar', era: '1.16.5', loader: 'forge', major: 52 },
+  { file: 'sr-mc-2.0.0-mc1.12.2-forge.jar', era: '1.12.2', loader: 'forge', major: 52 },
+  { file: 'sr-mc-2.0.0-mc1.7.10-forge.jar', era: '1.7.10', loader: 'forge', major: 52 },
 ];
 
 const FORBIDDEN_STRINGS = [
@@ -182,4 +182,4 @@ if (failures > 0) {
   console.error(`\nVerification FAILED with ${failures} error(s).`);
   process.exit(1);
 }
-console.log(`\nALL ${EXPECTED.length} sr-mc v1.0.0 release JARs PASSED verification.`);
+console.log(`\nALL ${EXPECTED.length} sr-mc v2.0.0 release JARs PASSED verification.`);

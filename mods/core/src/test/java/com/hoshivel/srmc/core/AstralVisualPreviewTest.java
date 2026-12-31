@@ -1,5 +1,8 @@
 package com.hoshivel.srmc.core;
 
+import com.hoshivel.srmc.core.AlchemyTrialEngine.TrialTool;
+import com.hoshivel.srmc.core.AstralExpeditionGame.Unit;
+import com.hoshivel.srmc.core.AstralGodSandbox.Cataclysm;
 import org.junit.Test;
 
 import javax.imageio.ImageIO;
@@ -7,9 +10,11 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 
+import static org.junit.Assert.assertTrue;
+
 /**
- * Generates 960x540 visual preview PNGs (with Java2D CJK typography overlay)
- * into build/previews/ so aesthetics can be inspected before MC client wiring.
+ * Generates 6 crisp 960x540 visual preview PNGs (with Java2D CJK typography overlay)
+ * into build/previews/ so every v2.0.0 screen can be visually inspected before MC client wiring.
  */
 public class AstralVisualPreviewTest {
     @Test
@@ -21,38 +26,98 @@ public class AstralVisualPreviewTest {
 
         AstralWorldState w = new AstralWorldState();
         AstralSandboxApp app = new AstralSandboxApp(w, AstralLocalization.Locale.ZH_TW);
-        app.tick(0.05f);
+        app.tick(0.08f);
 
-        // 01 - Title Screen
+        // 01 - Title Screen (with squad switcher pill & floating diorama)
         app.setScreenMode(0);
         app.onMouseMove(110, 226);
-        savePreview(app, new File(outDir, "01-title.png"));
+        File p1 = new File(outDir, "01-title.png");
+        savePreview(app, p1);
+        assertTrue(p1.exists() && p1.length() > 4000);
 
-        // 02 - Expedition Tactics
+        // 02 - Expedition v2.0 (Move tiles, Hero Ult Ready, Status Pips, Relics, Structures)
         app.setScreenMode(1);
         app.expedition.showingMap = false;
-        app.onMouseMove(274, 108);
-        savePreview(app, new File(outDir, "02-expedition.png"));
+        app.expedition.grantRelic(ExpeditionRelics.byId(ExpeditionRelics.FROST_MIRROR));
+        app.expedition.grantRelic(ExpeditionRelics.byId(ExpeditionRelics.PHOENIX_ASH));
+        app.expedition.grantRelic(ExpeditionRelics.byId(ExpeditionRelics.RIFT_COMPASS));
+        app.expedition.world.setStructure(2, 4, AstralWorldState.STRUCTURE_CAMPFIRE);
+        app.expedition.world.setStructure(4, 3, AstralWorldState.STRUCTURE_SPIKES);
+        app.expedition.selectHero(0);
+        Unit hakuto = app.expedition.getSelectedHero();
+        if (hakuto != null) {
+            hakuto.ultCharge = 100;
+            hakuto.shield = 6;
+        }
+        int eIdx = 0;
+        for (int i = 0; i < app.expedition.units.size(); i++) {
+            Unit u = app.expedition.units.get(i);
+            if (!u.hero && u.alive()) {
+                if (eIdx == 0) {
+                    u.frozenTurns = 1;
+                } else if (eIdx == 1) {
+                    u.burnTurns = 2;
+                } else {
+                    u.poisonStacks = 3;
+                    u.vulnerableTurns = 1;
+                }
+                eIdx++;
+            }
+        }
+        app.expedition.moveMode = true;
+        app.onMouseMove(22, 182); // Hover Frost Mirror relic to preview tooltip
+        File p2 = new File(outDir, "02-expedition-v2.png");
+        savePreview(app, p2);
+        assertTrue(p2.exists() && p2.length() > 4000);
 
-        // 03 - Constellation Map
+        // 03 - 10-Node Constellation Map
+        app.expedition.moveMode = false;
+        app.expedition.constellation.get(0).cleared = true;
         app.openConstellationMap();
-        app.onMouseMove(198, 104);
-        savePreview(app, new File(outDir, "03-constellation.png"));
+        app.onMouseMove(146, 98);
+        File p3 = new File(outDir, "03-constellation-10node.png");
+        savePreview(app, p3);
+        assertTrue(p3.exists() && p3.length() > 4000);
 
-        // 04 - God Sandbox
+        // 04 - God Sandbox v2.0 (Living Agents, Structures, Cataclysm VFX, MC Biome badge)
         app.setScreenMode(2);
+        app.world.applyMcBiome(AstralWorldState.BIOME_MOUNTAIN);
+        app.sandbox.ecosystem.reset();
+        app.sandbox.ecosystem.seedFromWorld(app.world, new java.util.Random(7L));
         app.sandbox.activeBrush = AstralGodSandbox.Brush.FIRE;
-        app.sandbox.stepSimulation();
-        app.sandbox.stepSimulation();
-        app.onMouseMove(250, 112);
-        savePreview(app, new File(outDir, "04-god-sandbox.png"));
+        for (int i = 0; i < 6; i++) {
+            app.sandbox.stepSimulation();
+            app.sandbox.update(0.08f);
+        }
+        app.sandbox.triggerCataclysm(Cataclysm.METEOR_SHOWER);
+        app.sandbox.update(0.08f);
+        app.onMouseMove(212, 232); // Hover Fire brush for tooltip
+        File p4 = new File(outDir, "04-god-sandbox-v2.png");
+        savePreview(app, p4);
+        assertTrue(p4.exists() && p4.length() > 4000);
 
-        // 05 - Reaction Codex & Portals
+        // 05 - Alchemy Trials (Mode 3 Sub-tab 1 with stars earned & active puzzle pieces)
         app.setScreenMode(3);
+        app.theater.setTab(AstralReactionTheater.TAB_TRIALS);
+        app.theater.trials.selectTrial(0);
+        app.theater.trials.applyTool(TrialTool.FIRE, 3, 3);
+        app.theater.trials.applyTool(TrialTool.FIRE, 3, 3);
+        app.theater.trials.selectTrial(2);
+        app.theater.trials.applyTool(TrialTool.FIRE, 4, 2);
+        app.theater.trials.selectTrial(4); // Gale Abyss with 2 Golems on elevated pillars
+        app.onMouseMove(175, 118);
+        File p5 = new File(outDir, "05-alchemy-trials.png");
+        savePreview(app, p5);
+        assertTrue(p5.exists() && p5.length() > 4000);
+
+        // 06 - Reaction Codex & Official Portals (Mode 3 Sub-tab 0)
+        app.theater.setTab(AstralReactionTheater.TAB_CODEX);
         app.timeSeconds = 2.6f;
         app.theater.selectReaction(1);
-        app.onMouseMove(340, 70);
-        savePreview(app, new File(outDir, "05-codex.png"));
+        app.onMouseMove(340, 72);
+        File p6 = new File(outDir, "06-codex-portal.png");
+        savePreview(app, p6);
+        assertTrue(p6.exists() && p6.length() > 4000);
     }
 
     private void savePreview(AstralSandboxApp app, File target) throws Exception {
