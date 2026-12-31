@@ -84,6 +84,7 @@ for (const exp of EXPECTED) {
   for (const e of entries) {
     if (e.endsWith('.mcfunction')) fail(`${exp.file}: contains forbidden .mcfunction (${e})`);
     if (e.endsWith('.zip')) fail(`${exp.file}: contains nested .zip (${e})`);
+    if (e.includes('AutoCapture')) fail(`${exp.file}: contains forbidden AutoCapture harness class (${e})`);
   }
 
   // Check loader metadata

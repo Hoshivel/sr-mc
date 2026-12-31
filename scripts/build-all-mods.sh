@@ -6,8 +6,8 @@ DIST="$ROOT/dist"
 if [ -z "${GRADLE_9:-}" ]; then
   if command -v gradle >/dev/null 2>&1 && gradle --version 2>/dev/null | grep -q '^Gradle 9\.'; then
     GRADLE_9="$(command -v gradle)"
-  elif [ -x "/home/antigravity/.local/gradle-9.9.4/bin/gradle" ]; then
-    GRADLE_9="/home/antigravity/.local/gradle-9.9.4/bin/gradle"
+  elif [ -x "$HOME/.local/gradle-9.9.4/bin/gradle" ]; then
+    GRADLE_9="$HOME/.local/gradle-9.9.4/bin/gradle"
   else
     echo "[sr-mc] ERROR: Gradle 9 not found (set GRADLE_9)" >&2
     exit 1
