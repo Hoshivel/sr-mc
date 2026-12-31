@@ -41,9 +41,31 @@ const FORBIDDEN = [
   'session_',
 ];
 
+const WORLD_TERRAIN_MUTATION_APIS = [
+  { label: 'setBlock(', re: /\bsetBlock\s*\(/ },
+  { label: 'setBlockState(', re: /\bsetBlockState\s*\(/ },
+  { label: 'setBlockAndUpdate(', re: /\bsetBlockAndUpdate\s*\(/ },
+  { label: 'setBlockToAir(', re: /\bsetBlockToAir\s*\(/ },
+  { label: 'destroyBlock(', re: /\bdestroyBlock\s*\(/ },
+  { label: 'removeBlock(', re: /\bremoveBlock\s*\(/ },
+  { label: 'breakBlock(', re: /\bbreakBlock\s*\(/ },
+];
+
+const AUTO_CAPTURE_ALLOWLIST = new Set([
+  'mods/fabric-26.3/src/client/java/com/hoshivel/srmc/fabric26/AutoCaptureController.java',
+  'mods/forge-1.12.2/src/main/java/com/hoshivel/srmc/forge112/AutoCapture1122.java',
+]);
+
+const LEGACY_ARENA_TOKENS = [
+  'SafeRestoreTracker',
+  'leaveArena',
+  'sr_arena_id',
+  'data/sr/functions',
+];
+
 const files = walk(ROOT);
 for (const f of files) {
-  const rel = path.relative(ROOT, f);
+  const rel = path.relative(ROOT, f).split(path.sep).join('/');
   if (f.endsWith('.mcfunction')) fail(`Forbidden .mcfunction file: ${rel}`);
   if (f.endsWith('.zip') && !rel.startsWith('docs/')) fail(`Forbidden .zip file: ${rel}`);
 
@@ -52,6 +74,18 @@ for (const f of files) {
     if (rel.endsWith('.java') && !rel.includes('/test/')) {
       if (/\bimport\s+java\.awt\b/.test(content) || /\bimport\s+javax\.imageio\b/.test(content)) {
         fail(`Forbidden AWT/ImageIO import in ${rel}`);
+      }
+      if (rel.startsWith('mods/') && !AUTO_CAPTURE_ALLOWLIST.has(rel)) {
+        for (const api of WORLD_TERRAIN_MUTATION_APIS) {
+          if (api.re.test(content)) {
+            fail(`Forbidden world-terrain mutation API "${api.label}" in shipped mod source ${rel}`);
+          }
+        }
+        for (const token of LEGACY_ARENA_TOKENS) {
+          if (content.includes(token)) {
+            fail(`Forbidden legacy floating-island arena token "${token}" in shipped mod source ${rel}`);
+          }
+        }
       }
     }
     if (!rel.endsWith('verify-mod-jars.mjs') && !rel.endsWith('test-assets-and-sources.mjs') && !rel.endsWith('.md')) {
