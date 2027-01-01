@@ -185,3 +185,12 @@ jobs:
         with:
           name: sr-mc-v2-dist
           path: dist/*
+
+  security:
+    name: 安全掃描
+    needs: [core-and-assets]
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
